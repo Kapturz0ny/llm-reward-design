@@ -1,0 +1,196 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[provide=*,polish]{babel}
+\usepackage{mathpazo}
+\usepackage{tgpagella}
+\usepackage[scale=0.91]{tgheros}
+\usepackage{microtype}
+\usepackage[left=23mm,right=23mm,top=20mm,bottom=20mm]{geometry}
+\usepackage{array,booktabs,tabularx,ragged2e}
+\usepackage{enumitem,titlesec,xcolor}
+\usepackage[unicode]{hyperref}
+
+\newcommand*{\autorzy}{Michał Sadowski, Marcin Bagnowski}
+
+\definecolor{akcent}{HTML}{175A61}
+\definecolor{tekst}{HTML}{1D272B}
+\definecolor{drugiplan}{HTML}{45565A}
+\hypersetup{
+  pdftitle={Projektowanie funkcji nagrody za pomocą modeli językowych},
+  pdfsubject={LL10. Text2Reward i Eureka. Dokumentacja wstępna},
+  pdfauthor={\autorzy},pdflang={pl-PL},
+  colorlinks=true,linkcolor=akcent,citecolor=akcent,urlcolor=akcent
+}
+\urlstyle{same}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{1em}
+\titleformat{\section}{\sffamily\bfseries\fontsize{15}{18}\selectfont\color{akcent}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{12pt}{4pt}
+\setlist[enumerate]{label=\arabic*.,font=\sffamily\bfseries\color{akcent},
+  leftmargin=1.65em,labelsep=0.55em,topsep=2pt,itemsep=5pt,parsep=0pt}
+\newcolumntype{L}{>{\RaggedRight\arraybackslash}X}
+\newcommand{\naglowektabeli}[1]{{\sffamily\bfseries\small #1}}
+\raggedbottom
+
+\begin{document}
+\color{tekst}
+{\fontsize{26}{29}\selectfont\bfseries Projektowanie funkcji nagrody\\
+za pomocą modeli językowych\par}
+\ifx\autorzy\empty\else
+  {\sffamily\color{drugiplan}\autorzy\par}
+\fi
+\vspace{3pt}
+W~projekcie LL10 zajmiemy się automatycznym projektowaniem funkcji nagrody
+w~uczeniu ze wzmocnieniem (RL). Wytrenujemy agentów w~trzech różnych
+środowiskach i~porównamy, jak radzą sobie z~nagrodą napisaną przez duży
+model językowy (LLM) oraz z~nagrodą zaprojektowaną ręcznie.
+
+\section*{Cztery warianty nagrody}
+\textbf{Rzadka.} Agent dostanie jeden punkt za pierwsze osiągnięcie celu
+w~epizodzie. W~pozostałych krokach nagroda wyniesie zero.
+
+\textbf{Gęsta ekspercka.} Użyjemy nagrody przygotowanej przez autorów
+środowiska. W~trakcie epizodu premiuje ona postęp lub uwzględnia koszt
+sterowania.
+
+\textbf{Z~opisu (Text2Reward).} Opiszemy modelowi cel zadania, znaczenie
+obserwacji i~skutki akcji w~formie zwięzłego interfejsu w~Pythonie. Na tej
+podstawie model napisze gęstą funkcję nagrody. Sprawdzimy wariant (zero-shot)
+bez przykładów oraz wariant few-shot z~dołączonym przykładem gotowej nagrody
+z~innego zadania.\,\cite{text2reward}
+
+\textbf{Z~kodu (Eureka).} Model dostanie ten sam cel i~fragmenty kodu
+pokazujące, jak środowisko tworzy obserwacje i~wykonuje akcje. W~obu
+podejściach model pozna położenie i~wymiary ściany w~PickPlaceWall.
+Podamy je w~opisie dla Text2Reward i~w~modelu sceny dla Eureki.\,\cite{eureka}
+
+\section*{Środowiska}
+\begin{center}
+\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\linewidth}{@{}>{\RaggedRight\arraybackslash}p{.225\linewidth}L L@{}}
+\toprule
+\naglowektabeli{Środowisko} & \naglowektabeli{Zadanie i~kryterium sukcesu} &
+\naglowektabeli{Składniki nagrody eksperckiej} \\
+\midrule
+\textbf{LunarLander-v3}\newline Box2D, akcje dyskretne &
+Agent steruje silnikami podczas lotu z~wiatrem. Ma bezpiecznie zatrzymać
+się na platformie z~obiema nogami na podłożu. &
+Położenie, prędkość, kąt, kontakt nóg z~podłożem, zużycie paliwa
+i~wynik lądowania.\,\cite{gymnasium} \\
+\addlinespace[4pt]
+\textbf{Ant-v5}\newline MuJoCo, ciągłe akcje &
+Czworonóg sterowany w~ośmiu stawach ma pokonać ustalony dystans
+wzdłuż osi~$x$ i~dotrwać do końca epizodu bez upadku. &
+Ruch do przodu, utrzymanie sprawności oraz koszty sterowania
+i~kontaktu.\,\cite{gymnasium} \\
+\addlinespace[4pt]
+\textbf{PickPlaceWall}\newline Meta-World MT1\newline \texttt{pick-place-wall-v3} &
+Agent przenosi obiekt za ścianę. Sukces liczymy od chwili, gdy obiekt
+znajdzie się najwyżej 7\,cm od losowanego celu. &
+Nagroda V2 premiuje chwyt, podniesienie obiektu i~zbliżenie go do punktu
+nad ścianą oraz do celu.\,\cite{metaworld} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section*{Założenia projektowe}
+Agentów będziemy uczyć algorytmem PPO (\emph{Proximal Policy Optimization})
+w~Stable-Baselines3 (PyTorch). Środowiska uruchomimy przez Gymnasium. W~każdym zadaniu użyjemy
+tej samej konfiguracji środowiska, architektury sieci i~ustawień PPO.
+Warianty dostaną też równy budżet kroków, wspólną normalizację
+i~konfigurację sprzętową.\,\cite{ppo}
+
+W~obu podejściach użyjemy tego samego LLM i~tych samych ustawień próbkowania.
+Funkcja nagrody dostanie akcję, obserwacje przed krokiem i~po nim oraz flagi
+zakończenia epizodu i~limitu czasu. Nagroda za krok będzie sumą nazwanych
+składników zwróconych przez funkcję. Przed treningiem sprawdzimy, czy kod
+działa i~zwraca skończone wartości także na końcu epizodu. W~razie błędu
+składni lub typów komunikat błędu odeślemy do modelu z~prośbą o~poprawkę.
+\newpage
+\section*{Plan eksperymentów}
+\begin{enumerate}
+  \item \textbf{Pilotaż.} Zaczniemy od treningu z~nagrodą ekspercką, po czym
+  porównamy wytrenowanego agenta z~agentem wybierającym akcje losowo.
+  Dobierzemy siłę wiatru w~LunarLanderze i~dystans wymagany od Anta.
+  Tempo uczenia i~czas treningu pomogą nam ustalić sprzęt, liczbę
+  równoległych środowisk, budżety treningu i~oceny oraz liczbę rund
+  i~powtórzeń.
+
+  \item \textbf{Pierwsze propozycje.} Dla każdego zadania wygenerujemy
+  tyle samo funkcji z~opisu i~z~kodu. Dla każdej wytrenujemy agenta od
+  zera na wspólnych ziarnach i~ocenimy go w~tych samych epizodach
+  walidacyjnych. O~wyborze zdecyduje odsetek sukcesów. Przy remisie
+  porównamy średnią sumę oryginalnych nagród w~epizodzie. Na wybranym
+  zadaniu sprawdzimy dodatkowo, czy dołączenie przykładu nagrody z~innego
+  zadania poprawia jakość pierwszych propozycji w~Text2Reward.
+
+  \item \textbf{Poprawki i~próba kontrolna.} W~kolejnych rundach model
+  dostanie kod najlepszej funkcji, wyniki walidacji i~statystyki jej
+  składników. Na tej podstawie zaproponuje poprawki. W~Text2Reward uwagi
+  przekazywał człowiek. W~obu naszych wersjach użyjemy automatycznego
+  raportu w~stylu Eureki.\,\mbox{\cite{text2reward,eureka}}
+  Dodatkowo na wybranym zadaniu sprawdzimy wariant z~krótką uwagą tekstową
+  od człowieka po obejrzeniu nagrania, wzorem oryginalnego Text2Reward.
+  W~próbie kontrolnej model dostanie ponownie pierwsze polecenie i~wygeneruje
+  nowe propozycje. Obie próby zaczną od tych samych funkcji. Ustalimy dla
+  nich równe limity zapytań i~kroków treningu oraz wspólne epizody walidacyjne.
+
+  \item \textbf{Test końcowy.} Dla obu podejść wybierzemy najlepsze nagrody
+  z~rundy początkowej, pętli poprawek i~próby kontrolnej. Sprawdzimy je
+  wraz z~nagrodą rzadką i~ekspercką w~treningach od zera, na nowych
+  ziarnach wspólnych dla wszystkich wariantów. Polityki ocenimy
+  deterministycznie na osobnej puli testowej. W~PickPlaceWall użyjemy
+  nowych par położenia początkowego obiektu i~celu.
+\end{enumerate}
+
+\section*{Analiza nagród i~omówienie wyników}
+\textbf{Wpływ iteracji.} Po każdej rundzie na osobnej puli walidacyjnej
+sprawdzimy, jak zmienił się odsetek sukcesów. Zestawimy poprawę z~liczbą
+zapytań do LLM i~kroków treningu. Po pilotażu ustalimy, jaki wzrost
+skuteczności uznamy za praktycznie istotny. To pozwoli nam ocenić,
+kiedy kolejne rundy dają już niewielką poprawę.
+
+\textbf{Osiągi agentów.} Porównamy skuteczność i~zwrot z~oryginalnej
+nagrody oraz wynik znormalizowany względem nagrody rzadkiej i~eksperckiej
+po kolejnych etapach treningu, dla tych samych ziaren. W~LunarLanderze
+odnotujemy odległość od platformy, lądowania poza nią i~rozbicia. Dla Anta
+podamy dystans netto, odsetek upadków i~koszt sterowania. W~PickPlaceWall
+zmierzymy też końcową odległość obiektu od celu.
+
+\textbf{Jakość, złożoność i~cechy nagrody.} Odnotujemy odsetek funkcji
+uruchamiających się bez błędów już przy pierwszej próbie. Dla wybranych
+rozwiązań policzymy składniki, warunki i~węzły drzewa składniowego. Na
+tych samych przebiegach epizodów sprawdzimy, kiedy poszczególne składniki
+przyjmują wartości różne od zera i~jaki mają udział w~sumie oraz jaka jest
+korelacja między nagrodą modelu a~nagrodą ekspercką. Przeanalizujemy też
+zachowanie agentów pod kątem wykorzystywania luk w~nagrodzie: w~LunarLanderze
+zobaczymy, czy funkcja inaczej ocenia prędkość tuż nad platformą niż wyżej
+i~czy nie zachęca do zawisania w~powietrzu, w~Ancie sprawdzimy relację
+między prędkością a~stabilnością chodu, a~w~PickPlaceWall sprawdzimy,
+czy nagroda zachęca do uniesienia obiektu przed ścianą lub do jej ominięcia.
+
+W~omówieniu wyników zestawimy te cechy nagród z~zachowaniem agentów
+i~ocenimy, ile dały kolejne poprawki w~stosunku do kosztu treningu.
+
+\newpage
+\begingroup
+\small
+\renewcommand{\refname}{Literatura i~materiały}
+\begin{thebibliography}{9}
+\setlength{\itemsep}{1pt}
+\setlength{\parskip}{0pt}
+\bibitem{text2reward} T.~Xie i~in. \href{https://arxiv.org/html/2309.11489v3#S2}{\emph{Text2Reward: Reward Shaping with Language Models for Reinforcement Learning}}. ICLR 2024. \href{https://github.com/xlang-ai/text2reward}{Kod}.
+\bibitem{eureka} Y.~J.~Ma i~in. \href{https://arxiv.org/html/2310.12931v2#S3}{\emph{Eureka: Human-Level Reward Design via Coding Large Language Models}}. ICLR 2024. \href{https://github.com/eureka-research/Eureka}{Kod}.
+\bibitem{ppo} J.~Schulman i~in. \href{https://arxiv.org/abs/1707.06347}{\emph{Proximal Policy Optimization Algorithms}}. 2017.
+\bibitem{gymnasium} Farama Foundation. Gymnasium.
+\href{https://github.com/Farama-Foundation/Gymnasium/blob/v1.2.3/gymnasium/envs/box2d/lunar_lander.py}{LunarLander},
+\href{https://gymnasium.farama.org/v1.2.3/environments/mujoco/ant/}{Ant}.
+\bibitem{metaworld} R.~McLean i~in. \href{https://papers.nips.cc/paper_files/paper/2025/file/da295a7037612bb3bfc1334a6f8fc8bd-Paper-Datasets_and_Benchmarks_Track.pdf}{\emph{Meta-World+: An Improved, Standardized, RL Benchmark}}. NeurIPS 2025. \href{https://raw.githubusercontent.com/Farama-Foundation/Metaworld/v3.1.1/metaworld/envs/sawyer_pick_place_wall_v3.py}{Kod}, \href{https://metaworld.farama.org/evaluation/evaluation/}{ewaluacja}.
+\end{thebibliography}
+\endgroup
+\end{document}
