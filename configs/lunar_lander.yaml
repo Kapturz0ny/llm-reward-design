@@ -7,8 +7,9 @@ n_eval_episodes: 20
 env:
   id: "LunarLander-v3"
   n_envs: 8
+  reward_type: "expert"  # "expert" | "sparse" | "custom"
   norm_obs: true
-  norm_reward: true
+  norm_reward: false
   kwargs:
     enable_wind: true
     wind_power: 15.0

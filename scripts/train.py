@@ -37,7 +37,7 @@ def main() -> None:
     parser.add_argument(
         "--config",
         type=Path,
-        default=Path("configs/lunar_lander_expert.yaml"),
+        default=Path("configs/lunar_lander.yaml"),
         help="Path to the YAML configuration file.",
     )
     args = parser.parse_args()

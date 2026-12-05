@@ -53,15 +53,17 @@ def evaluate_policy_episodes(
     n_episodes: int,
     seed: int,
     model: Optional[PPO] = None,
-) -> Dict[str, float]:
+) -> Dict[str, Any]:
     """Runs evaluation episodes for either a trained PPO model or a random agent."""
-    rewards: List[float] = []
+    expert_rewards: List[float] = []
+    active_rewards: List[float] = []
     lengths: List[int] = []
     successes: List[bool] = []
     landed_outside: List[bool] = []
     crashes: List[bool] = []
     timeouts: List[bool] = []
     distances: List[float] = []
+    component_totals: Dict[str, List[float]] = {}
 
     action_rng = np.random.default_rng(seed)
 
@@ -84,7 +86,8 @@ def evaluate_policy_episodes(
 
             if done:
                 info = infos[0]
-                rewards.append(float(info.get("episode_expert_reward", 0.0)))
+                expert_rewards.append(float(info.get("episode_expert_reward", 0.0)))
+                active_rewards.append(float(info.get("episode_active_reward", 0.0)))
                 lengths.append(ep_len)
                 successes.append(bool(info.get("is_success", False)))
                 landed_outside.append(bool(info.get("landed_outside", False)))
@@ -92,15 +95,24 @@ def evaluate_policy_episodes(
                 timeouts.append(bool(info.get("is_timeout", False)))
                 distances.append(float(info.get("final_distance", 0.0)))
 
+                comp_sum = info.get("reward_components_sum", {})
+                for k, v in comp_sum.items():
+                    component_totals.setdefault(k, []).append(float(v))
+
+    mean_components = {k: float(np.mean(vals)) for k, vals in component_totals.items()}
+
     return {
-        "mean_reward": float(np.mean(rewards)),
-        "std_reward": float(np.std(rewards)),
+        "mean_reward": float(np.mean(expert_rewards)),
+        "std_reward": float(np.std(expert_rewards)),
+        "mean_active_reward": float(np.mean(active_rewards)),
+        "std_active_reward": float(np.std(active_rewards)),
         "mean_length": float(np.mean(lengths)),
         "success_rate": float(np.mean(successes) * 100.0),
         "landed_outside_rate": float(np.mean(landed_outside) * 100.0),
         "crash_rate": float(np.mean(crashes) * 100.0),
         "timeout_rate": float(np.mean(timeouts) * 100.0),
         "mean_final_distance": float(np.mean(distances)),
+        "reward_components_mean": mean_components,
     }
 
 
@@ -205,7 +217,7 @@ def main() -> None:
     parser.add_argument(
         "--config",
         type=Path,
-        default=Path("configs/lunar_lander_expert.yaml"),
+        default=Path("configs/lunar_lander.yaml"),
         help="Path to the YAML configuration file.",
     )
     args = parser.parse_args()
