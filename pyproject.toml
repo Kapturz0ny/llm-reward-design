@@ -1,0 +1,14 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llm-reward"
+version = "0.1.0"
+description = "Designing reward functions using language models for RL"
+readme = "README.md"
+requires-python = ">=3.11, <3.13"
+dependencies = []
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llm_reward"]
