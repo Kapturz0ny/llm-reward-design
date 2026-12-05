@@ -8,7 +8,12 @@ version = "0.1.0"
 description = "Designing reward functions using language models for RL"
 readme = "README.md"
 requires-python = ">=3.11, <3.13"
-dependencies = []
+dependencies = [
+    "gymnasium[box2d]>=1.4.0",
+    "moviepy>=2.2.1",
+    "pyyaml>=6.0.4",
+    "stable-baselines3[extra]>=2.9.2",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/llm_reward"]
