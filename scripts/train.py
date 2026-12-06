@@ -53,6 +53,27 @@ def main() -> None:
     models_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
 
+    if config["env"].get("reward_type") == "text2reward":
+        from llm_reward.llm import generate_text2reward
+
+        t2r_cfg = config.get("text2reward", {})
+        t2r_dir = results_dir / "text2reward"
+        reward_file_cfg = config["env"].get("reward_file")
+        reward_path = Path(reward_file_cfg) if reward_file_cfg else (t2r_dir / "active_reward.py")
+
+        if not reward_path.exists() or t2r_cfg.get("overwrite", False):
+            reward_path = generate_text2reward(
+                env_id=config["env"]["id"],
+                env_kwargs=config["env"].get("kwargs", {}),
+                artifact_dir=t2r_dir,
+                few_shot=bool(t2r_cfg.get("few_shot", False)),
+                max_fix_attempts=int(t2r_cfg.get("max_fix_attempts", 3)),
+            )
+        else:
+            print(f"[Text2Reward] Reusing existing reward file: {reward_path}")
+
+        config["env"]["reward_file"] = str(reward_path)
+
     with (results_dir / "config.yaml").open("w", encoding="utf-8") as f:
         yaml.safe_dump(config, f)
 

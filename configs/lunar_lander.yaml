@@ -1,4 +1,4 @@
-experiment_name: "lunar_lander_expert_pilot"
+experiment_name: "lunar_lander_t2r_fewshot"
 seed: 42
 total_timesteps: 600_000
 eval_freq: 25_000
@@ -7,13 +7,19 @@ n_eval_episodes: 20
 env:
   id: "LunarLander-v3"
   n_envs: 8
-  reward_type: "expert"  # "expert" | "sparse" | "custom"
+  reward_type: "text2reward"  # "expert" | "sparse" | "text2reward"
+  reward_file: null           # Defaults to results/<experiment_name>/text2reward/active_reward.py
   norm_obs: true
   norm_reward: false
   kwargs:
     enable_wind: true
     wind_power: 15.0
     turbulence_power: 1.5
+
+text2reward:
+  few_shot: true             # false = zero-shot, true = few-shot example
+  max_fix_attempts: 3         # Automatic error repair retries
+  overwrite: true            # Set true to regenerate reward even if file exists
 
 ppo:
   policy: "MlpPolicy"

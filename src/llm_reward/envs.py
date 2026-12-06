@@ -8,7 +8,7 @@ import pygame
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv, VecNormalize
 
-from llm_reward.rewards import RewardWrapper, load_custom_reward_fn, validate_reward_fn
+from llm_reward.rewards import RewardWrapper, load_reward_fn, validate_reward_fn
 
 
 def _draw_wind_hud(frame: np.ndarray, unwrapped_env: Any) -> np.ndarray:
@@ -90,7 +90,7 @@ def make_env(
     seed: int,
     env_kwargs: Dict[str, Any],
     reward_type: str = "expert",
-    custom_reward_file: Optional[Path] = None,
+    reward_file: Optional[Path] = None,
     render_mode: Optional[str] = None,
 ) -> Callable[[], gym.Env]:
     """Utility function for multiprocessed env creation with proper seeding and reward wrapping."""
@@ -100,12 +100,12 @@ def make_env(
         if "LunarLander" in env_id:
             env = LunarLanderMetricsWrapper(env)
 
-        custom_fn = (
-            load_custom_reward_fn(custom_reward_file)
-            if reward_type == "custom" and custom_reward_file is not None
+        reward_fn = (
+            load_reward_fn(reward_file)
+            if reward_type == "text2reward" and reward_file is not None
             else None
         )
-        env = RewardWrapper(env, reward_type=reward_type, custom_reward_fn=custom_fn)
+        env = RewardWrapper(env, reward_type=reward_type, reward_fn=reward_fn)
 
         info_keys = (
             "is_success",
@@ -136,18 +136,16 @@ def build_vec_env(
     n_envs = 1 if is_eval else env_config.get("n_envs", 1)
     env_kwargs = env_config.get("kwargs", {})
     reward_type = env_config.get("reward_type", "expert")
-    custom_file_str = env_config.get("custom_reward_file")
-    custom_reward_file = Path(custom_file_str) if custom_file_str else None
+    reward_file_str = env_config.get("reward_file")
+    reward_file = Path(reward_file_str) if reward_file_str else None
 
-    if reward_type == "custom" and not is_eval:
-        if custom_reward_file is None:
-            raise ValueError("env.custom_reward_file is required when env.reward_type='custom'.")
-        reward_fn = load_custom_reward_fn(custom_reward_file)
+    if reward_type == "text2reward" and not is_eval:
+        if reward_file is None:
+            raise ValueError("env.reward_file is required when env.reward_type='text2reward'.")
+        reward_fn = load_reward_fn(reward_file)
         is_valid, error_msg = validate_reward_fn(reward_fn, env_id, env_kwargs)
         if not is_valid:
-            raise RuntimeError(
-                f"Custom reward function validation failed for {custom_reward_file}:\n{error_msg}"
-            )
+            raise RuntimeError(f"Reward validation failed for {reward_file}:\n{error_msg}")
 
     base_seed = seed + 10_000 if is_eval else seed
     env_fns = [
@@ -157,7 +155,7 @@ def build_vec_env(
             seed=base_seed,
             env_kwargs=env_kwargs,
             reward_type=reward_type,
-            custom_reward_file=custom_reward_file,
+            reward_file=reward_file,
             render_mode=render_mode,
         )
         for i in range(n_envs)

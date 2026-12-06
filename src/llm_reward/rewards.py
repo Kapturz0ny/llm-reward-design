@@ -8,14 +8,15 @@ import gymnasium as gym
 import numpy as np
 
 RewardFnType = Callable[[np.ndarray, Any, np.ndarray, bool, bool], Dict[str, float]]
+VALID_REWARD_TYPES = ("expert", "sparse", "text2reward")
 
 
-def load_custom_reward_fn(file_path: Path, fn_name: str = "compute_reward") -> RewardFnType:
+def load_reward_fn(file_path: Path, fn_name: str = "compute_reward") -> RewardFnType:
     """Dynamically loads a Python reward function from a file path."""
     if not file_path.exists():
-        raise FileNotFoundError(f"Custom reward file not found: {file_path}")
+        raise FileNotFoundError(f"Reward file not found: {file_path}")
 
-    spec = importlib.util.spec_from_file_location("custom_reward_module", file_path)
+    spec = importlib.util.spec_from_file_location("generated_reward_module", file_path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Could not load module specification from: {file_path}")
 
@@ -35,7 +36,9 @@ def load_custom_reward_fn(file_path: Path, fn_name: str = "compute_reward") -> R
 def _check_components(components: Any, context: str) -> None:
     """Raises an error if components is not a valid dict of finite floats."""
     if not isinstance(components, dict) or not components:
-        raise TypeError(f"[{context}] Must return non-empty dict[str, float], got {type(components).__name__}.")
+        raise TypeError(
+            f"[{context}] Must return non-empty dict[str, float], got {type(components).__name__}."
+        )
 
     for key, val in components.items():
         if not isinstance(key, str):
@@ -51,7 +54,7 @@ def validate_reward_fn(
     env_kwargs: Dict[str, Any],
     n_test_steps: int = 20,
 ) -> tuple[bool, Optional[str]]:
-    """Pre-training sanity check for custom LLM reward functions (including terminal states)."""
+    """Pre-training sanity check for generated reward functions (including terminal states)."""
     env = gym.make(env_id, **env_kwargs)
     try:
         prev_obs, _ = env.reset(seed=123)
@@ -70,7 +73,7 @@ def validate_reward_fn(
                 prev_obs, _ = env.reset()
                 prev_obs = np.asarray(prev_obs, dtype=np.float32)
 
-        # Explicitly verify terminal and timeout flags
+        # Explicitly verify terminal and timeout edge cases
         action = env.action_space.sample()
         obs_arr = np.asarray(env.step(action)[0], dtype=np.float32)
         _check_components(reward_fn(prev_obs, action, obs_arr, True, False), "terminated=True")
@@ -85,22 +88,24 @@ def validate_reward_fn(
 
 
 class RewardWrapper(gym.Wrapper):
-    """Unified wrapper supporting 'expert', 'sparse', and 'custom' (LLM) rewards."""
+    """Unified wrapper supporting diffrent reward types."""
 
     def __init__(
         self,
         env: gym.Env,
         reward_type: str = "expert",
-        custom_reward_fn: Optional[RewardFnType] = None,
+        reward_fn: Optional[RewardFnType] = None,
     ) -> None:
         super().__init__(env)
-        if reward_type not in ("expert", "sparse", "custom"):
-            raise ValueError(f"Unknown reward_type: {reward_type}")
-        if reward_type == "custom" and custom_reward_fn is None:
-            raise ValueError("custom_reward_fn is required when reward_type='custom'.")
+        if reward_type not in VALID_REWARD_TYPES:
+            raise ValueError(
+                f"Unknown reward_type '{reward_type}'. Must be one of {VALID_REWARD_TYPES}."
+            )
+        if reward_type == "text2reward" and reward_fn is None:
+            raise ValueError("reward_fn is required when reward_type='text2reward'.")
 
         self.reward_type = reward_type
-        self.custom_reward_fn = custom_reward_fn
+        self.reward_fn = reward_fn
 
         self._prev_obs: np.ndarray = np.array([], dtype=np.float32)
         self._goal_achieved = False
@@ -131,9 +136,9 @@ class RewardWrapper(gym.Wrapper):
                 active_reward = 0.0
             components = {"sparse_goal": active_reward}
 
-        else:
-            assert self.custom_reward_fn is not None
-            raw = self.custom_reward_fn(
+        else:  # "text2reward"
+            assert self.reward_fn is not None
+            raw = self.reward_fn(
                 self._prev_obs, action, obs_arr, bool(terminated), bool(truncated)
             )
             components = {k: float(v) for k, v in raw.items()}

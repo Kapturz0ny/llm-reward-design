@@ -1,0 +1,199 @@
+import json
+import re
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from openai import APIConnectionError, InternalServerError, OpenAI, RateLimitError
+from openai.types.chat import ChatCompletionMessageParam
+from openai.types.shared_params import ReasoningEffort
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from llm_reward.prompts import get_text2reward_prompt_module
+from llm_reward.rewards import load_reward_fn, validate_reward_fn
+
+
+class LLMSettings(BaseSettings):
+    """Pydantic-validated LLM configuration loaded automatically from .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_prefix="LLM_",
+        extra="ignore",
+    )
+
+    api_key: SecretStr = Field(default=SecretStr(""), description="API key for LLM provider.")
+    base_url: str = Field(default="https://api.openai.com/v1", description="API base URL.")
+    model: str = Field(default="gemini-4-hydrogen", description="LLM model name.")
+    temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    max_tokens: int = Field(default=8192, gt=0)
+    reasoning_effort: Optional[ReasoningEffort] = Field(
+        default="medium",
+        description="Reasoning effort level ('low', 'medium', 'high'). Maps to Gemini thinking_level.",
+    )
+
+    @field_validator("api_key")
+    @classmethod
+    def check_api_key_not_empty(cls, v: SecretStr) -> SecretStr:
+        val = v.get_secret_value().strip()
+        if not val or val == "your_api_key_here":
+            raise ValueError(
+                "LLM_API_KEY is missing or invalid. Please set a valid key in your .env file."
+            )
+        return v
+
+
+def extract_python_code(response_text: str) -> str:
+    """Extracts Python code from the last ```python ... ``` markdown block."""
+    pattern = r"```(?:python)?\s*(.*?)```"
+    matches = re.findall(pattern, response_text, re.DOTALL)
+    if matches:
+        return str(matches[-1]).strip()
+    return response_text.strip()
+
+
+def _call_chat_with_backoff(
+    client: OpenAI,
+    settings: LLMSettings,
+    messages: List[ChatCompletionMessageParam],
+    max_api_retries: int = 5,
+) -> str:
+    """Calls OpenAI-compatible chat completions with exponential backoff on 503/429 errors."""
+    delay = 3.0
+    for api_attempt in range(1, max_api_retries + 1):
+        try:
+            if settings.reasoning_effort is not None:
+                response = client.chat.completions.create(
+                    model=settings.model,
+                    messages=messages,
+                    temperature=settings.temperature,
+                    max_tokens=settings.max_tokens,
+                    reasoning_effort=settings.reasoning_effort,
+                )
+            else:
+                response = client.chat.completions.create(
+                    model=settings.model,
+                    messages=messages,
+                    temperature=settings.temperature,
+                    max_tokens=settings.max_tokens,
+                )
+
+            content = response.choices[0].message.content
+            if not content:
+                raise ValueError("LLM returned an empty response content.")
+            return content
+        except (InternalServerError, RateLimitError, APIConnectionError) as exc:
+            if api_attempt == max_api_retries:
+                raise
+            print(
+                f"[LLM API] Transient error ({type(exc).__name__}: {exc}). "
+                f"Retrying in {delay:.0f}s ({api_attempt}/{max_api_retries})..."
+            )
+            time.sleep(delay)
+            delay *= 2.0
+
+    raise RuntimeError("Unreachable API retry state.")
+
+
+def generate_text2reward(
+    env_id: str,
+    env_kwargs: Dict[str, Any],
+    artifact_dir: Path,
+    few_shot: bool = False,
+    max_fix_attempts: int = 3,
+) -> Path:
+    """
+    Runs Text2Reward generation + code execution validation loop.
+    Saves the prompt, every attempt's full response & extracted Python file,
+    and copies the validated code to `artifact_dir / 'active_reward.py'`.
+    """
+    settings = LLMSettings()
+    client = OpenAI(
+        api_key=settings.api_key.get_secret_value(),
+        base_url=settings.base_url,
+    )
+
+    prompt_mod = get_text2reward_prompt_module(env_id)
+    user_prompt = prompt_mod.build_prompt(few_shot=few_shot)
+
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    (artifact_dir / "prompt.txt").write_text(
+        f"=== SYSTEM ===\n{prompt_mod.SYSTEM_PROMPT}\n\n=== USER ===\n{user_prompt}\n",
+        encoding="utf-8",
+    )
+
+    messages: List[ChatCompletionMessageParam] = [
+        {"role": "system", "content": prompt_mod.SYSTEM_PROMPT},
+        {"role": "user", "content": user_prompt},
+    ]
+
+    active_reward_path = artifact_dir / "active_reward.py"
+    history: List[Dict[str, Any]] = []
+
+    for attempt in range(1, max_fix_attempts + 1):
+        print(
+            f"[Text2Reward] Generating reward with '{settings.model}' "
+            f"(attempt {attempt}/{max_fix_attempts}, few_shot={few_shot})..."
+        )
+        raw_response = _call_chat_with_backoff(client, settings, messages)
+        code = extract_python_code(raw_response)
+
+        # Save each attempt separately so you can inspect reasoning and compare diffs
+        attempt_resp_path = artifact_dir / f"attempt_{attempt}_response.md"
+        attempt_code_path = artifact_dir / f"attempt_{attempt}_reward.py"
+        attempt_resp_path.write_text(raw_response + "\n", encoding="utf-8")
+        attempt_code_path.write_text(code + "\n", encoding="utf-8")
+
+        try:
+            reward_fn = load_reward_fn(attempt_code_path)
+            is_valid, error_msg = validate_reward_fn(reward_fn, env_id, env_kwargs)
+        except Exception as exc:
+            is_valid = False
+            error_msg = f"{type(exc).__name__}: {exc}"
+
+        history.append(
+            {
+                "attempt": attempt,
+                "is_valid": is_valid,
+                "error": error_msg,
+                "code_file": attempt_code_path.name,
+                "response_file": attempt_resp_path.name,
+            }
+        )
+
+        if is_valid:
+            active_reward_path.write_text(code + "\n", encoding="utf-8")
+            log_path = artifact_dir / "generation_log.json"
+            with log_path.open("w", encoding="utf-8") as f:
+                json.dump(
+                    {
+                        "method": "text2reward",
+                        "env_id": env_id,
+                        "model": settings.model,
+                        "temperature": settings.temperature,
+                        "few_shot": few_shot,
+                        "first_try_success": attempt == 1,
+                        "total_attempts": attempt,
+                        "history": history,
+                    },
+                    f,
+                    indent=4,
+                )
+            print(f"[Text2Reward] Validation PASSED! Active reward saved to: {active_reward_path}")
+            return active_reward_path
+
+        print(f"[Text2Reward] Validation failed on attempt {attempt}. Sending traceback to LLM...")
+        messages.append({"role": "assistant", "content": raw_response})
+        messages.append(
+            {
+                "role": "user",
+                "content": prompt_mod.build_execution_error_prompt(error_msg or "Unknown error"),
+            }
+        )
+
+    raise RuntimeError(
+        f"Failed to generate a valid Text2Reward function after {max_fix_attempts} attempts. "
+        f"Check saved attempts in: {artifact_dir}"
+    )

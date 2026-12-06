@@ -236,6 +236,11 @@ def main() -> None:
     print(f"Loading model from: {model_path}")
     print(f"Loading VecNormalize stats from: {vec_norm_path}")
 
+    if config["env"].get("reward_type") == "text2reward" and not config["env"].get("reward_file"):
+        config["env"]["reward_file"] = str(
+            Path("results") / exp_name / "text2reward" / "active_reward.py"
+        )
+
     eval_env = build_vec_env(
         config["env"],
         seed=eval_seed,
