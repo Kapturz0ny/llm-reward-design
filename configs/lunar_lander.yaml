@@ -1,4 +1,4 @@
-experiment_name: "lunar_lander_t2r_fewshot"
+experiment_name: "lunar_lander_t2r_zero_n2_k2_human"
 seed: 42
 total_timesteps: 600_000
 eval_freq: 25_000
@@ -17,9 +17,13 @@ env:
     turbulence_power: 1.5
 
 text2reward:
-  few_shot: true             # false = zero-shot, true = few-shot example
+  few_shot: false             # false = zero-shot, true = few-shot example
   max_fix_attempts: 3         # Automatic error repair retries
-  overwrite: true            # Set true to regenerate reward even if file exists
+  n_rounds: 3                 # One round initial + (n-1) refinement rounds
+  n_candidates: 3             # K candidates generated & trained per round
+  human_in_the_loop: true     # Pause after each round to watch winner's video & add feedback
+  val_episodes: 30            # Validation episodes per candidate (to pick round winner)
+  val_seed: 50000             # Dedicated validation pool (strictly separate from test pool)
 
 ppo:
   policy: "MlpPolicy"

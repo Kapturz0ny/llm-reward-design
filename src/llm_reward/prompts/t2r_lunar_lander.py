@@ -1,9 +1,3 @@
-"""
-Text2Reward prompt templates for LunarLander-v3.
-Structured faithfully after Xie et al., "Text2Reward: Reward Shaping with Language Models
-for Reinforcement Learning" (ICLR 2024).
-"""
-
 TASK_INSTRUCTION = (
     "Safely pilot the 2D lunar lander under horizontal wind and rotational turbulence "
     "to decelerate, stay upright, and come to a complete rest on the flat landing pad "
@@ -158,3 +152,44 @@ def build_execution_error_prompt(error_traceback: str) -> str:
         "Please analyze the cause of the error and return the corrected complete Python implementation "
         "of `compute_reward` inside a ```python ... ``` block."
     )
+
+
+def build_refinement_prompt(
+    prev_code: str,
+    validation_report: str,
+    human_feedback: str | None = None,
+) -> str:
+    """
+    Builds the iterative refinement prompt combining:
+    - The previous best reward function code,
+    - Automatic validation & reward component statistics (Eureka-style reflection),
+    - Optional human-in-the-loop observation after watching the rollout video (Text2Reward Sec. 2.3).
+    """
+    sections = [
+        "We trained a PPO agent from scratch in LunarLander-v3 using the previous best reward function shown below:",
+        f"```python\n{prev_code.strip()}\n```",
+        f"Environment abstraction (for reference):\n{ENVIRONMENT_ABSTRACTION}",
+        f"After training, the agent achieved the following validation metrics and reward component statistics:\n\n{validation_report}",
+    ]
+
+    if human_feedback:
+        sections.append(
+            "### Human Observation & Feedback (after watching the trained agent's rollout video):\n"
+            f'"{human_feedback.strip()}"'
+        )
+
+    sections.append(
+        "### Your Task for This Refinement Round:\n"
+        "1. Carefully analyze the validation metrics, episode length, component magnitudes/shares, "
+        "and any human feedback above. Identify specific failure modes, reward hacking "
+        "(e.g. diving fast to end penalties, endless hovering, over-penalizing fuel/velocity, "
+        "or unreachable terminal conditions), or scale imbalances between components.\n"
+        "2. Propose concrete improvements to the reward structure, conditions, and component weights.\n"
+        "3. Write the improved complete Python implementation inside a ```python ... ``` block "
+        "with the exact signature:\n"
+        "   `def compute_reward(prev_obs: np.ndarray, action: int, obs: np.ndarray, "
+        "terminated: bool, truncated: bool) -> dict[str, float]:`\n"
+        "   Remember: only import `math` and `numpy as np`, and return finite floats in a non-empty dict."
+    )
+
+    return "\n\n".join(sections)

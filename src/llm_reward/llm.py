@@ -103,11 +103,13 @@ def generate_text2reward(
     artifact_dir: Path,
     few_shot: bool = False,
     max_fix_attempts: int = 3,
+    prev_best_code: Optional[str] = None,
+    validation_report: Optional[str] = None,
+    human_feedback: Optional[str] = None,
 ) -> Path:
     """
-    Runs Text2Reward generation + code execution validation loop.
-    Saves the prompt, every attempt's full response & extracted Python file,
-    and copies the validated code to `artifact_dir / 'active_reward.py'`.
+    Runs Text2Reward generation (initial Round 0 or refinement Round >= 1)
+    with automatic execution validation & error self-repair.
     """
     settings = LLMSettings()
     client = OpenAI(
@@ -116,7 +118,16 @@ def generate_text2reward(
     )
 
     prompt_mod = get_text2reward_prompt_module(env_id)
-    user_prompt = prompt_mod.build_prompt(few_shot=few_shot)
+    is_refinement = prev_best_code is not None and validation_report is not None
+
+    if is_refinement:
+        user_prompt = prompt_mod.build_refinement_prompt(
+            prev_code=prev_best_code,
+            validation_report=validation_report,
+            human_feedback=human_feedback,
+        )
+    else:
+        user_prompt = prompt_mod.build_prompt(few_shot=few_shot)
 
     artifact_dir.mkdir(parents=True, exist_ok=True)
     (artifact_dir / "prompt.txt").write_text(
@@ -131,16 +142,16 @@ def generate_text2reward(
 
     active_reward_path = artifact_dir / "active_reward.py"
     history: List[Dict[str, Any]] = []
+    mode_label = "refinement" if is_refinement else f"initial(few_shot={few_shot})"
 
     for attempt in range(1, max_fix_attempts + 1):
         print(
-            f"[Text2Reward] Generating reward with '{settings.model}' "
-            f"(attempt {attempt}/{max_fix_attempts}, few_shot={few_shot})..."
+            f"[Text2Reward] Generating ({mode_label}) with '{settings.model}' "
+            f"(attempt {attempt}/{max_fix_attempts})..."
         )
         raw_response = _call_chat_with_backoff(client, settings, messages)
         code = extract_python_code(raw_response)
 
-        # Save each attempt separately so you can inspect reasoning and compare diffs
         attempt_resp_path = artifact_dir / f"attempt_{attempt}_response.md"
         attempt_code_path = artifact_dir / f"attempt_{attempt}_reward.py"
         attempt_resp_path.write_text(raw_response + "\n", encoding="utf-8")
@@ -170,10 +181,13 @@ def generate_text2reward(
                 json.dump(
                     {
                         "method": "text2reward",
+                        "mode": "refinement" if is_refinement else "initial",
                         "env_id": env_id,
                         "model": settings.model,
                         "temperature": settings.temperature,
+                        "reasoning_effort": settings.reasoning_effort,
                         "few_shot": few_shot,
+                        "human_feedback": human_feedback,
                         "first_try_success": attempt == 1,
                         "total_attempts": attempt,
                         "history": history,
