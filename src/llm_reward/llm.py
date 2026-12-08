@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from openai import APIConnectionError, InternalServerError, OpenAI, RateLimitError
+from openai import APIConnectionError, APITimeoutError, InternalServerError, OpenAI, RateLimitError
 from openai.types.chat import ChatCompletionMessageParam
 from openai.types.shared_params import ReasoningEffort
 from pydantic import Field, SecretStr, field_validator
@@ -60,7 +60,7 @@ def _call_chat_with_backoff(
     messages: List[ChatCompletionMessageParam],
     max_api_retries: int = 5,
 ) -> str:
-    """Calls OpenAI-compatible chat completions with exponential backoff on 503/429 errors."""
+    """Calls OpenAI-compatible chat completions with exponential backoff on transient or empty responses."""
     delay = 3.0
     for api_attempt in range(1, max_api_retries + 1):
         try:
@@ -80,15 +80,25 @@ def _call_chat_with_backoff(
                     max_tokens=settings.max_tokens,
                 )
 
-            content = response.choices[0].message.content
-            if not content:
-                raise ValueError("LLM returned an empty response content.")
+            choice = response.choices[0] if response.choices else None
+            content = choice.message.content if choice and choice.message else None
+            if not content or not content.strip():
+                finish_reason = choice.finish_reason if choice else "unknown"
+                raise ValueError(
+                    f"LLM returned empty content (finish_reason='{finish_reason}')."
+                )
             return content
-        except (InternalServerError, RateLimitError, APIConnectionError) as exc:
+        except (
+            InternalServerError,
+            RateLimitError,
+            APIConnectionError,
+            APITimeoutError,
+            ValueError,
+        ) as exc:
             if api_attempt == max_api_retries:
                 raise
             print(
-                f"[LLM API] Transient error ({type(exc).__name__}: {exc}). "
+                f"[LLM API] Retryable error ({type(exc).__name__}: {exc}). "
                 f"Retrying in {delay:.0f}s ({api_attempt}/{max_api_retries})..."
             )
             time.sleep(delay)
@@ -106,6 +116,7 @@ def generate_text2reward(
     prev_best_code: Optional[str] = None,
     validation_report: Optional[str] = None,
     human_feedback: Optional[str] = None,
+    prompt_path: Optional[Path] = None,
 ) -> Path:
     """
     Runs Text2Reward generation (initial Round 0 or refinement Round >= 1)
@@ -130,10 +141,14 @@ def generate_text2reward(
         user_prompt = prompt_mod.build_prompt(few_shot=few_shot)
 
     artifact_dir.mkdir(parents=True, exist_ok=True)
-    (artifact_dir / "prompt.txt").write_text(
-        f"=== SYSTEM ===\n{prompt_mod.SYSTEM_PROMPT}\n\n=== USER ===\n{user_prompt}\n",
-        encoding="utf-8",
-    )
+
+    target_prompt_path = prompt_path if prompt_path is not None else (artifact_dir / "prompt.txt")
+    if not target_prompt_path.exists():
+        target_prompt_path.parent.mkdir(parents=True, exist_ok=True)
+        target_prompt_path.write_text(
+            f"=== SYSTEM ===\n{prompt_mod.SYSTEM_PROMPT}\n\n=== USER ===\n{user_prompt}\n",
+            encoding="utf-8",
+        )
 
     messages: List[ChatCompletionMessageParam] = [
         {"role": "system", "content": prompt_mod.SYSTEM_PROMPT},

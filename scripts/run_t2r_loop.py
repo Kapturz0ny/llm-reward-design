@@ -2,6 +2,7 @@ import argparse
 import copy
 import difflib
 import json
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -11,6 +12,7 @@ from llm_reward.llm import generate_text2reward
 from llm_reward.runner import (
     evaluate_saved_model,
     format_validation_report,
+    prepare_experiment_dirs,
     record_agent_video,
     train_ppo_agent,
 )
@@ -23,7 +25,13 @@ def load_config(config_path: Path) -> Dict[str, Any]:
         return yaml.safe_load(f)
 
 
-def save_code_diff(prev_code: str, new_code: str, diff_path: Path, prev_label: str, new_label: str) -> None:
+def save_code_diff(
+    prev_code: str,
+    new_code: str,
+    diff_path: Path,
+    prev_label: str,
+    new_label: str,
+) -> None:
     """Saves a git-style unified diff comparing two reward functions."""
     diff_lines = difflib.unified_diff(
         prev_code.splitlines(keepends=True),
@@ -34,7 +42,20 @@ def save_code_diff(prev_code: str, new_code: str, diff_path: Path, prev_label: s
     diff_path.write_text("".join(diff_lines), encoding="utf-8")
 
 
-def prompt_human_feedback(round_idx: int, video_path: Optional[Path], report_text: str) -> Optional[str]:
+def resolve_candidate_model(cand_mod_dir: Path, checkpoint: str) -> tuple[Path, Path]:
+    """Resolves saved model and VecNormalize paths for an already-trained candidate."""
+    best_model = cand_mod_dir / "best" / "best_model.zip"
+    best_vec = cand_mod_dir / "best" / "vec_normalize.pkl"
+    if checkpoint == "best" and best_model.exists() and best_vec.exists():
+        return best_model, best_vec
+    return cand_mod_dir / "final" / "model.zip", cand_mod_dir / "final" / "vec_normalize.pkl"
+
+
+def prompt_human_feedback(
+    round_idx: int,
+    video_path: Optional[Path],
+    report_text: str,
+) -> Optional[str]:
     """Pauses execution so the user can watch the best candidate's video and provide feedback."""
     print("\n" + "#" * 72)
     print(f"HUMAN-IN-THE-LOOP PAUSE (End of Round {round_idx})")
@@ -64,7 +85,23 @@ def main() -> None:
         default=Path("configs/lunar_lander.yaml"),
         help="Path to the YAML configuration file.",
     )
+    parser.add_argument(
+        "--overwrite",
+        "--override",
+        dest="overwrite",
+        action="store_true",
+        help="Delete existing models/results directories for this experiment and start fresh.",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume an interrupted loop, skipping already-completed rounds and candidates.",
+    )
     args = parser.parse_args()
+
+    if args.overwrite and args.resume:
+        print("[ERROR] Cannot use --overwrite and --resume together.")
+        sys.exit(1)
 
     config = load_config(args.config)
     exp_name = config["experiment_name"]
@@ -84,10 +121,19 @@ def main() -> None:
     record_best_video = bool(eval_cfg.get("record_video", True)) or human_in_the_loop
     video_episodes = int(eval_cfg.get("video_episodes", 3))
 
-    root_models_dir = Path("models") / exp_name
-    root_results_dir = Path("results") / exp_name
-    root_models_dir.mkdir(parents=True, exist_ok=True)
-    root_results_dir.mkdir(parents=True, exist_ok=True)
+    if args.resume:
+        root_models_dir = Path("models") / exp_name
+        root_results_dir = Path("results") / exp_name
+        root_models_dir.mkdir(parents=True, exist_ok=True)
+        root_results_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        try:
+            root_models_dir, root_results_dir = prepare_experiment_dirs(
+                exp_name, overwrite=args.overwrite
+            )
+        except FileExistsError as exc:
+            print(f"[ERROR] {exc}")
+            sys.exit(1)
 
     with (root_results_dir / "config.yaml").open("w", encoding="utf-8") as f:
         yaml.safe_dump(config, f)
@@ -101,7 +147,7 @@ def main() -> None:
     print(
         f"Starting Text2Reward Loop: '{exp_name}' | "
         f"rounds={n_rounds}, candidates/round={n_candidates}, "
-        f"human_in_the_loop={human_in_the_loop}, few_shot={few_shot}"
+        f"human_in_the_loop={human_in_the_loop}, few_shot={few_shot}, resume={args.resume}"
     )
 
     for round_idx in range(n_rounds):
@@ -113,6 +159,41 @@ def main() -> None:
         round_models_dir = root_models_dir / f"round_{round_idx}"
         round_results_dir.mkdir(parents=True, exist_ok=True)
 
+        # Resume support: skip entire round if round_summary.json already exists
+        round_summary_path = round_results_dir / "round_summary.json"
+        if args.resume and round_summary_path.exists():
+            r_sum = json.loads(round_summary_path.read_text(encoding="utf-8"))
+            winner_metrics = r_sum["winner_metrics"]
+            winner_reward_file = Path(r_sum["winner_reward_file"])
+            best_code = winner_reward_file.read_text(encoding="utf-8")
+
+            print(
+                f"[Resume] Skipping completed Round {round_idx} "
+                f"(Winner: Candidate {r_sum['winner_candidate']}, "
+                f"Success={winner_metrics['success_rate']:.1f}%)"
+            )
+
+            best_cand_entry = {
+                "round": round_idx,
+                "candidate": r_sum["winner_candidate"],
+                "reward_file": str(winner_reward_file),
+                "metrics": winner_metrics,
+            }
+            if overall_best is None or (
+                winner_metrics["success_rate"],
+                winner_metrics["mean_reward"],
+            ) > (
+                overall_best["metrics"]["success_rate"],
+                overall_best["metrics"]["mean_reward"],
+            ):
+                overall_best = best_cand_entry
+
+            evolution_log.append(r_sum)
+            prev_best_code = best_code
+            prev_best_report = format_validation_report(winner_metrics)
+            prev_human_feedback = r_sum.get("human_feedback_for_next_round")
+            continue
+
         candidates_results: List[Dict[str, Any]] = []
 
         for cand_idx in range(n_candidates):
@@ -120,6 +201,30 @@ def main() -> None:
             cand_res_dir = round_results_dir / f"candidate_{cand_idx}"
             cand_mod_dir = round_models_dir / f"candidate_{cand_idx}"
             t2r_dir = cand_res_dir / "text2reward"
+
+            val_metrics_path = cand_res_dir / "val_metrics.json"
+            active_reward_file = t2r_dir / "active_reward.py"
+
+            # Resume support: skip candidate if already trained & validated
+            if args.resume and val_metrics_path.exists() and active_reward_file.exists():
+                val_metrics = json.loads(val_metrics_path.read_text(encoding="utf-8"))
+                model_path, vec_norm_path = resolve_candidate_model(cand_mod_dir, checkpoint)
+                print(
+                    f"[Resume] Skipping completed Candidate {cand_idx} "
+                    f"(Success={val_metrics['success_rate']:.1f}%, "
+                    f"ExpertReward={val_metrics['mean_reward']:.1f})"
+                )
+                candidates_results.append(
+                    {
+                        "round": round_idx,
+                        "candidate": cand_idx,
+                        "reward_file": str(active_reward_file),
+                        "model_path": str(model_path),
+                        "vec_norm_path": str(vec_norm_path),
+                        "metrics": val_metrics,
+                    }
+                )
+                continue
 
             # 1. Generate & validate reward code via LLM
             try:
@@ -132,8 +237,9 @@ def main() -> None:
                     prev_best_code=prev_best_code,
                     validation_report=prev_best_report,
                     human_feedback=prev_human_feedback,
+                    prompt_path=round_results_dir / "prompt.txt",
                 )
-            except RuntimeError as exc:
+            except Exception as exc:
                 print(f"[WARNING] Candidate {cand_idx} failed generation/validation: {exc}")
                 continue
 
@@ -164,7 +270,7 @@ def main() -> None:
                 seed=val_seed,
             )
 
-            with (cand_res_dir / "val_metrics.json").open("w", encoding="utf-8") as f:
+            with val_metrics_path.open("w", encoding="utf-8") as f:
                 json.dump(val_metrics, f, indent=4)
 
             print(
@@ -187,7 +293,9 @@ def main() -> None:
             )
 
         if not candidates_results:
-            raise RuntimeError(f"All {n_candidates} candidates failed in Round {round_idx}. Aborting.")
+            raise RuntimeError(
+                f"All {n_candidates} candidates failed in Round {round_idx}. Aborting."
+            )
 
         # Select best candidate: primary = success_rate, tie-breaker = original expert mean_reward
         best_cand = max(
@@ -269,7 +377,7 @@ def main() -> None:
                 for c in candidates_results
             ],
         }
-        with (round_results_dir / "round_summary.json").open("w", encoding="utf-8") as f:
+        with round_summary_path.open("w", encoding="utf-8") as f:
             json.dump(round_summary, f, indent=4)
 
         evolution_log.append(round_summary)

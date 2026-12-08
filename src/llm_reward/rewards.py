@@ -3,6 +3,7 @@ import math
 import traceback
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, cast
+import sys
 
 import gymnasium as gym
 import numpy as np
@@ -21,7 +22,12 @@ def load_reward_fn(file_path: Path, fn_name: str = "compute_reward") -> RewardFn
         raise ImportError(f"Could not load module specification from: {file_path}")
 
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    prev_dont_write = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = prev_dont_write
 
     fn = getattr(module, fn_name, None)
     if not callable(fn):

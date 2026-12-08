@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -282,3 +283,34 @@ def format_validation_report(metrics: Dict[str, Any]) -> str:
             f"min={st['min']:+8.2f}, max={st['max']:+8.2f}, magnitude_share={st['abs_share_pct']:5.1f}%)"
         )
     return "\n".join(lines)
+
+
+def prepare_experiment_dirs(
+    exp_name: str,
+    overwrite: bool = False,
+) -> tuple[Path, Path]:
+    """
+    Guards against accidentally overwriting completed experiments.
+    Raises FileExistsError if models/<exp_name> or results/<exp_name> already exists
+    and overwrite=False. If overwrite=True, removes existing directories cleanly.
+    """
+    models_dir = Path("models") / exp_name
+    results_dir = Path("results") / exp_name
+    existing = [d for d in (models_dir, results_dir) if d.exists()]
+
+    if existing and not overwrite:
+        dirs_str = ", ".join(str(d) for d in existing)
+        raise FileExistsError(
+            f"Experiment '{exp_name}' already exists ({dirs_str}).\n"
+            "To avoid losing results, execution was aborted.\n"
+            "Either change 'experiment_name' in your YAML config, or re-run with --overwrite."
+        )
+
+    if existing and overwrite:
+        for d in existing:
+            print(f"[Overwrite] Removing existing directory: {d}")
+            shutil.rmtree(d)
+
+    models_dir.mkdir(parents=True, exist_ok=True)
+    results_dir.mkdir(parents=True, exist_ok=True)
+    return models_dir, results_dir
