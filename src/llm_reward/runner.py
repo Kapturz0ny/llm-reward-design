@@ -211,7 +211,7 @@ def evaluate_saved_model(
 
 def record_agent_video(
     env_config: Dict[str, Any],
-    vec_norm_path: Path,
+    vec_norm_path: Optional[Path],
     video_dir: Path,
     prefix: str,
     n_episodes: int,
