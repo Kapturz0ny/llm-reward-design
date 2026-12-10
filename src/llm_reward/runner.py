@@ -111,6 +111,7 @@ def evaluate_policy_episodes(
     n_episodes: int,
     seed: int,
     model: Optional[PPO] = None,
+    include_episodes: bool = False,
 ) -> Dict[str, Any]:
     """
     Runs deterministic evaluation episodes and computes both task metrics
@@ -126,10 +127,12 @@ def evaluate_policy_episodes(
     distances: List[float] = []
     component_totals: Dict[str, List[float]] = {}
 
-    action_rng = np.random.default_rng(seed)
-
     for ep in range(n_episodes):
-        vec_env.seed(seed + ep)
+        episode_seed = seed + ep
+        # A longer trajectory in one wind condition must not shift the next episode's actions.
+        if model is None:
+            vec_env.action_space.seed(episode_seed)
+        vec_env.seed(episode_seed)
         obs = vec_env.reset()
         done = False
         ep_len = 0
@@ -139,7 +142,7 @@ def evaluate_policy_episodes(
                 assert isinstance(obs, (np.ndarray, dict))
                 action, _ = model.predict(obs, deterministic=True)
             else:
-                action = sample_random_action(vec_env.action_space, action_rng)
+                action = np.array([vec_env.action_space.sample()])
 
             obs, _, dones, infos = vec_env.step(action)
             ep_len += 1
@@ -175,7 +178,7 @@ def evaluate_policy_episodes(
             "abs_share_pct": float(share),
         }
 
-    return {
+    metrics: Dict[str, Any] = {
         "mean_reward": float(np.mean(expert_rewards)),
         "std_reward": float(np.std(expert_rewards)),
         "mean_active_reward": float(np.mean(active_rewards)),
@@ -188,6 +191,21 @@ def evaluate_policy_episodes(
         "mean_final_distance": float(np.mean(distances)),
         "reward_components_stats": component_stats,
     }
+    if include_episodes:
+        metrics["episodes"] = [
+            {
+                "seed": seed + i,
+                "expert_reward": expert_reward,
+                "length": lengths[i],
+                "is_success": successes[i],
+                "landed_outside": landed_outside[i],
+                "is_crash": crashes[i],
+                "is_timeout": timeouts[i],
+                "final_distance": distances[i],
+            }
+            for i, expert_reward in enumerate(expert_rewards)
+        ]
+    return metrics
 
 
 def evaluate_saved_model(
@@ -196,6 +214,7 @@ def evaluate_saved_model(
     vec_norm_path: Path,
     n_episodes: int,
     seed: int,
+    include_episodes: bool = False,
 ) -> Dict[str, Any]:
     """Loads a saved PPO model + VecNormalize stats and evaluates it on deterministic episodes."""
     eval_env = build_vec_env(
@@ -205,7 +224,9 @@ def evaluate_saved_model(
         vec_norm_path=vec_norm_path,
     )
     model = PPO.load(str(model_path), env=eval_env, device="cpu")
-    metrics = evaluate_policy_episodes(eval_env, n_episodes=n_episodes, seed=seed, model=model)
+    metrics = evaluate_policy_episodes(
+        eval_env, n_episodes=n_episodes, seed=seed, model=model, include_episodes=include_episodes,
+    )
     eval_env.close()
     return metrics
 

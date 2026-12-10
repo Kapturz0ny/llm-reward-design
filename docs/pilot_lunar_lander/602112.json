@@ -1,0 +1,986 @@
+{
+  "config": {
+    "experiment_name": "lunar_wind_pilot_600k_v1",
+    "seed": 42,
+    "total_timesteps": 600000,
+    "eval_freq": 65536,
+    "n_eval_episodes": 5,
+    "env": {
+      "id": "LunarLander-v3",
+      "n_envs": 4,
+      "reward_type": "expert",
+      "norm_obs": true,
+      "norm_reward": false,
+      "kwargs": {
+        "enable_wind": true,
+        "turbulence_power": 1.5
+      }
+    },
+    "ppo": {
+      "policy": "MlpPolicy",
+      "device": "cpu",
+      "learning_rate": 0.0003,
+      "n_steps": 1024,
+      "batch_size": 64,
+      "n_epochs": 4,
+      "gamma": 0.999,
+      "gae_lambda": 0.98,
+      "ent_coef": 0.01,
+      "verbose": 0
+    },
+    "pilot": {
+      "wind_powers": [
+        5.0,
+        15.0
+      ],
+      "seed": 30000,
+      "n_episodes": 20
+    },
+    "text2reward": {
+      "val_seed": 50000,
+      "val_episodes": 30
+    },
+    "eval": {
+      "seed": 99999,
+      "n_episodes": 50
+    }
+  },
+  "versions": {
+    "python": "3.11.14",
+    "gymnasium": "1.4.0",
+    "torch": "2.15.0",
+    "stable-baselines3": "2.9.2",
+    "box2d": "2.3.10"
+  },
+  "checkpoint": "final",
+  "rollout_timesteps": 4096,
+  "trained_timesteps_per_condition": 602112,
+  "seed_pools": {
+    "training_envs": {
+      "first": 42,
+      "last": 45
+    },
+    "training_eval_rng": {
+      "first": 10042,
+      "last": 10042
+    },
+    "pilot": {
+      "first": 30000,
+      "last": 30019
+    },
+    "reserved_test": {
+      "first": 99999,
+      "last": 100048
+    },
+    "reserved_validation": {
+      "first": 50000,
+      "last": 50029
+    }
+  },
+  "conditions": [
+    {
+      "wind_power": 5.0,
+      "train_seconds": 133.6483162380173,
+      "model_path": "models/lunar_wind_pilot_600k_v1/wind_5.0/final/model.zip",
+      "vec_norm_path": "models/lunar_wind_pilot_600k_v1/wind_5.0/final/vec_normalize.pkl",
+      "ppo": {
+        "mean_reward": 98.45837585620195,
+        "std_reward": 114.7581076986203,
+        "mean_active_reward": 98.45837585620195,
+        "std_active_reward": 114.7581076986203,
+        "mean_length": 554.35,
+        "success_rate": 25.0,
+        "landed_outside_rate": 35.0,
+        "crash_rate": 30.0,
+        "timeout_rate": 10.0,
+        "mean_final_distance": 0.4289214585578951,
+        "reward_components_stats": {
+          "expert_total": {
+            "mean": 98.45837585620195,
+            "std": 114.7581076986203,
+            "min": -96.96383360226284,
+            "max": 253.61275968918866,
+            "abs_share_pct": 100.0
+          }
+        },
+        "episodes": [
+          {
+            "seed": 30000,
+            "expert_reward": -59.61017215270499,
+            "length": 449,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.25011014479778954
+          },
+          {
+            "seed": 30001,
+            "expert_reward": 198.24439199380117,
+            "length": 433,
+            "is_success": false,
+            "landed_outside": true,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.8671039155851699
+          },
+          {
+            "seed": 30002,
+            "expert_reward": -64.46154759766124,
+            "length": 337,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.4763332139270706
+          },
+          {
+            "seed": 30003,
+            "expert_reward": 182.9657713623202,
+            "length": 540,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.16955152729134534
+          },
+          {
+            "seed": 30004,
+            "expert_reward": 170.52867118879772,
+            "length": 625,
+            "is_success": false,
+            "landed_outside": true,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.5864109689500834
+          },
+          {
+            "seed": 30005,
+            "expert_reward": -68.38349025198495,
+            "length": 294,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.9042037596532319
+          },
+          {
+            "seed": 30006,
+            "expert_reward": -96.96383360226284,
+            "length": 426,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.7523330572237495
+          },
+          {
+            "seed": 30007,
+            "expert_reward": 161.18618042149245,
+            "length": 523,
+            "is_success": false,
+            "landed_outside": true,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.8691429287743521
+          },
+          {
+            "seed": 30008,
+            "expert_reward": 211.80096473351983,
+            "length": 577,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.042029931982405344
+          },
+          {
+            "seed": 30009,
+            "expert_reward": 180.276497302531,
+            "length": 589,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.0726524153340717
+          },
+          {
+            "seed": 30010,
+            "expert_reward": 190.75356063688002,
+            "length": 880,
+            "is_success": false,
+            "landed_outside": true,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.27397839196900836
+          },
+          {
+            "seed": 30011,
+            "expert_reward": 90.22558910778162,
+            "length": 1000,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": true,
+            "final_distance": 0.13098890534549174
+          },
+          {
+            "seed": 30012,
+            "expert_reward": 178.3198756343739,
+            "length": 562,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.10098140378012661
+          },
+          {
+            "seed": 30013,
+            "expert_reward": 147.85619629097604,
+            "length": 843,
+            "is_success": false,
+            "landed_outside": true,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.3417223735592765
+          },
+          {
+            "seed": 30014,
+            "expert_reward": -40.2674699568756,
+            "length": 271,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.8210166783250532
+          },
+          {
+            "seed": 30015,
+            "expert_reward": 179.95972966769557,
+            "length": 625,
+            "is_success": false,
+            "landed_outside": true,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.7806222756132659
+          },
+          {
+            "seed": 30016,
+            "expert_reward": 135.1774348937892,
+            "length": 409,
+            "is_success": false,
+            "landed_outside": true,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.47494308269563873
+          },
+          {
+            "seed": 30017,
+            "expert_reward": 253.61275968918866,
+            "length": 461,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.006822987257936902
+          },
+          {
+            "seed": 30018,
+            "expert_reward": 96.54480308071189,
+            "length": 1000,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": true,
+            "final_distance": 0.13311518303751393
+          },
+          {
+            "seed": 30019,
+            "expert_reward": -78.59839531833066,
+            "length": 243,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.5243660260553195
+          }
+        ]
+      },
+      "random": {
+        "mean_reward": -287.27984931442995,
+        "std_reward": 146.11270258052116,
+        "mean_active_reward": -287.27984931442995,
+        "std_active_reward": 146.11270258052116,
+        "mean_length": 92.95,
+        "success_rate": 0.0,
+        "landed_outside_rate": 0.0,
+        "crash_rate": 100.0,
+        "timeout_rate": 0.0,
+        "mean_final_distance": 0.6560395693943095,
+        "reward_components_stats": {
+          "expert_total": {
+            "mean": -287.27984931442995,
+            "std": 146.11270258052116,
+            "min": -627.0705822733651,
+            "max": -36.14357768050071,
+            "abs_share_pct": 100.0
+          }
+        },
+        "episodes": [
+          {
+            "seed": 30000,
+            "expert_reward": -291.63824990332944,
+            "length": 142,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.34985854073841044
+          },
+          {
+            "seed": 30001,
+            "expert_reward": -148.14559673619866,
+            "length": 78,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.7905794278063437
+          },
+          {
+            "seed": 30002,
+            "expert_reward": -318.3723800742477,
+            "length": 107,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.842175815545632
+          },
+          {
+            "seed": 30003,
+            "expert_reward": -278.9873309693828,
+            "length": 81,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.20754357651695124
+          },
+          {
+            "seed": 30004,
+            "expert_reward": -306.0281114626954,
+            "length": 85,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.4939913061935026
+          },
+          {
+            "seed": 30005,
+            "expert_reward": -314.05085505269506,
+            "length": 123,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.8854607670227329
+          },
+          {
+            "seed": 30006,
+            "expert_reward": -248.41760767653855,
+            "length": 94,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.0189656191143035
+          },
+          {
+            "seed": 30007,
+            "expert_reward": -121.37334067416006,
+            "length": 68,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.6391675963272062
+          },
+          {
+            "seed": 30008,
+            "expert_reward": -441.20737588106493,
+            "length": 105,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.319992408814496
+          },
+          {
+            "seed": 30009,
+            "expert_reward": -36.14357768050071,
+            "length": 108,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.4926356253294607
+          },
+          {
+            "seed": 30010,
+            "expert_reward": -216.46487534097326,
+            "length": 104,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.4056572262630118
+          },
+          {
+            "seed": 30011,
+            "expert_reward": -123.48738075734424,
+            "length": 59,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.1111230666883852
+          },
+          {
+            "seed": 30012,
+            "expert_reward": -523.9883380467322,
+            "length": 92,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.4750140353710047
+          },
+          {
+            "seed": 30013,
+            "expert_reward": -475.70699795133805,
+            "length": 81,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.300287574356689
+          },
+          {
+            "seed": 30014,
+            "expert_reward": -627.0705822733651,
+            "length": 99,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.9035412224906476
+          },
+          {
+            "seed": 30015,
+            "expert_reward": -350.09375426116867,
+            "length": 101,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.9302569097386566
+          },
+          {
+            "seed": 30016,
+            "expert_reward": -332.7574983680015,
+            "length": 81,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.04131461768185115
+          },
+          {
+            "seed": 30017,
+            "expert_reward": -182.4367333902032,
+            "length": 95,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.8094714757599268
+          },
+          {
+            "seed": 30018,
+            "expert_reward": -104.14070243318731,
+            "length": 59,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.06150412548354834
+          },
+          {
+            "seed": 30019,
+            "expert_reward": -305.0856973554729,
+            "length": 97,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.0422504506434319
+          }
+        ]
+      }
+    },
+    {
+      "wind_power": 15.0,
+      "train_seconds": 120.39853901599417,
+      "model_path": "models/lunar_wind_pilot_600k_v1/wind_15.0/final/model.zip",
+      "vec_norm_path": "models/lunar_wind_pilot_600k_v1/wind_15.0/final/vec_normalize.pkl",
+      "ppo": {
+        "mean_reward": 114.40236217140755,
+        "std_reward": 117.14913197738313,
+        "mean_active_reward": 114.40236217140755,
+        "std_active_reward": 117.14913197738313,
+        "mean_length": 542.5,
+        "success_rate": 50.0,
+        "landed_outside_rate": 15.0,
+        "crash_rate": 30.0,
+        "timeout_rate": 5.0,
+        "mean_final_distance": 0.21511301113058484,
+        "reward_components_stats": {
+          "expert_total": {
+            "mean": 114.40236217140755,
+            "std": 117.14913197738313,
+            "min": -88.37978748421314,
+            "max": 272.8059525333763,
+            "abs_share_pct": 100.0
+          }
+        },
+        "episodes": [
+          {
+            "seed": 30000,
+            "expert_reward": 230.55671997925256,
+            "length": 460,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.050641379500595184
+          },
+          {
+            "seed": 30001,
+            "expert_reward": -44.782179765193945,
+            "length": 401,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.5336704432781773
+          },
+          {
+            "seed": 30002,
+            "expert_reward": 122.23476676183205,
+            "length": 556,
+            "is_success": false,
+            "landed_outside": true,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.45161613524579336
+          },
+          {
+            "seed": 30003,
+            "expert_reward": 192.21615747817725,
+            "length": 616,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.03734010164394892
+          },
+          {
+            "seed": 30004,
+            "expert_reward": 191.41018098366027,
+            "length": 612,
+            "is_success": false,
+            "landed_outside": true,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.41360233696086274
+          },
+          {
+            "seed": 30005,
+            "expert_reward": -19.977084046791674,
+            "length": 343,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.5478967739924725
+          },
+          {
+            "seed": 30006,
+            "expert_reward": 104.17214035056668,
+            "length": 1000,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": true,
+            "final_distance": 0.08456729779192772
+          },
+          {
+            "seed": 30007,
+            "expert_reward": 203.64916612564645,
+            "length": 784,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.05578478707094984
+          },
+          {
+            "seed": 30008,
+            "expert_reward": -35.645564875684244,
+            "length": 546,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.07498606280724265
+          },
+          {
+            "seed": 30009,
+            "expert_reward": 117.72260407649264,
+            "length": 513,
+            "is_success": false,
+            "landed_outside": true,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.34198711851431646
+          },
+          {
+            "seed": 30010,
+            "expert_reward": -73.74225387856794,
+            "length": 182,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.24518095798175293
+          },
+          {
+            "seed": 30011,
+            "expert_reward": 223.42735971167482,
+            "length": 497,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.003572215297170841
+          },
+          {
+            "seed": 30012,
+            "expert_reward": 175.17464121953864,
+            "length": 658,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.019283097200742692
+          },
+          {
+            "seed": 30013,
+            "expert_reward": 205.61600684523296,
+            "length": 695,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.19891241422934153
+          },
+          {
+            "seed": 30014,
+            "expert_reward": -61.61635326317548,
+            "length": 637,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.23099696530813746
+          },
+          {
+            "seed": 30015,
+            "expert_reward": 208.45517573742754,
+            "length": 547,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.17079181609392174
+          },
+          {
+            "seed": 30016,
+            "expert_reward": 168.80948657791512,
+            "length": 605,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.06696086390606773
+          },
+          {
+            "seed": 30017,
+            "expert_reward": 272.8059525333763,
+            "length": 341,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.11258990988309692
+          },
+          {
+            "seed": 30018,
+            "expert_reward": 195.9401083609842,
+            "length": 589,
+            "is_success": true,
+            "landed_outside": false,
+            "is_crash": false,
+            "is_timeout": false,
+            "final_distance": 0.042488650066076716
+          },
+          {
+            "seed": 30019,
+            "expert_reward": -88.37978748421314,
+            "length": 268,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.6193908958391012
+          }
+        ]
+      },
+      "random": {
+        "mean_reward": -313.94037899649675,
+        "std_reward": 126.55036394168772,
+        "mean_active_reward": -313.94037899649675,
+        "std_active_reward": 126.55036394168772,
+        "mean_length": 89.0,
+        "success_rate": 0.0,
+        "landed_outside_rate": 0.0,
+        "crash_rate": 100.0,
+        "timeout_rate": 0.0,
+        "mean_final_distance": 0.7076052739816976,
+        "reward_components_stats": {
+          "expert_total": {
+            "mean": -313.94037899649675,
+            "std": 126.55036394168772,
+            "min": -591.0081353634407,
+            "max": -106.73268629763653,
+            "abs_share_pct": 100.0
+          }
+        },
+        "episodes": [
+          {
+            "seed": 30000,
+            "expert_reward": -297.4297881836946,
+            "length": 143,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.29008069453357
+          },
+          {
+            "seed": 30001,
+            "expert_reward": -254.22578234345647,
+            "length": 78,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.0117991543109677
+          },
+          {
+            "seed": 30002,
+            "expert_reward": -405.7664762863121,
+            "length": 98,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.0654071749096246
+          },
+          {
+            "seed": 30003,
+            "expert_reward": -277.3528816061894,
+            "length": 79,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.22287110370077604
+          },
+          {
+            "seed": 30004,
+            "expert_reward": -343.4732771334117,
+            "length": 74,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.6201889203381703
+          },
+          {
+            "seed": 30005,
+            "expert_reward": -312.9084591573552,
+            "length": 122,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.7692854111650277
+          },
+          {
+            "seed": 30006,
+            "expert_reward": -224.05973928684156,
+            "length": 76,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.0758822692676953
+          },
+          {
+            "seed": 30007,
+            "expert_reward": -156.08505630035765,
+            "length": 67,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.6706583766985016
+          },
+          {
+            "seed": 30008,
+            "expert_reward": -461.1679479384414,
+            "length": 105,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.38091345590161063
+          },
+          {
+            "seed": 30009,
+            "expert_reward": -374.7797337827488,
+            "length": 102,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.8181114234474975
+          },
+          {
+            "seed": 30010,
+            "expert_reward": -234.68474501039498,
+            "length": 82,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.7036941046573566
+          },
+          {
+            "seed": 30011,
+            "expert_reward": -115.7879583097118,
+            "length": 60,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.012647143866748397
+          },
+          {
+            "seed": 30012,
+            "expert_reward": -517.9563899816831,
+            "length": 93,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.43660526370723785
+          },
+          {
+            "seed": 30013,
+            "expert_reward": -481.4144502602951,
+            "length": 71,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.4786564856564983
+          },
+          {
+            "seed": 30014,
+            "expert_reward": -591.0081353634407,
+            "length": 102,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.6403183588810282
+          },
+          {
+            "seed": 30015,
+            "expert_reward": -244.54616686046592,
+            "length": 101,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.6346975799254356
+          },
+          {
+            "seed": 30016,
+            "expert_reward": -344.07397709759886,
+            "length": 81,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.08243238338987467
+          },
+          {
+            "seed": 30017,
+            "expert_reward": -232.16916599406446,
+            "length": 90,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 1.0888342951962175
+          },
+          {
+            "seed": 30018,
+            "expert_reward": -106.73268629763653,
+            "length": 59,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.10169293608216105
+          },
+          {
+            "seed": 30019,
+            "expert_reward": -303.1847627358345,
+            "length": 97,
+            "is_success": false,
+            "landed_outside": false,
+            "is_crash": true,
+            "is_timeout": false,
+            "final_distance": 0.047328943997952025
+          }
+        ]
+      }
+    }
+  ]
+}

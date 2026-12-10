@@ -59,3 +59,13 @@ tensorboard --logdir results/
 ```
 
 Trained checkpoints are saved to `models/<experiment_name>/`, while metrics, logs, generated reward files, code diffs (`.patch`), and `.mp4` videos are saved to `results/<experiment_name>/`.
+
+### LunarLander wind pilot
+
+The first experiment in [the project plan](docs/dokumentacja_wstepna.pdf) compares expert-reward PPO with a uniform random policy. Run it from the repository root after installation. It runs locally on CPU without LLM credentials.
+
+```bash
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 uv run --locked --python 3.11.14 python scripts/run_lunar_pilot.py --config configs/lunar_pilot.yaml
+```
+
+The pilot trains a fresh PPO policy for each wind strength and evaluates its final checkpoint and the random policy on the same 20 pilot seeds. A successful landing requires a safe stop with the lander's center between the flags and both legs touching the ground. The report in `results/lunar_wind_pilot_v1/pilot.json` includes the seeds, original environment returns, landing outcomes, and training times. To keep results from multiple runs, give each run its own `experiment_name` in the YAML file. See the [pilot results](docs/pilot_lunar_lander.md).

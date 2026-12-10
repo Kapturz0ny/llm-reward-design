@@ -48,7 +48,8 @@ def _draw_wind_hud(frame: np.ndarray, unwrapped_env: Any) -> np.ndarray:
 class LunarLanderMetricsWrapper(gym.Wrapper):
     """Tracks expert reward, landing outcomes, and renders the wind HUD overlay."""
 
-    HELIPAD_X_LIMIT = 0.2
+    # The flags are at ±0.2 in observation coordinates. Gym returns float32.
+    HELIPAD_X_LIMIT = float(np.float32(0.2))
 
     def __init__(self, env: gym.Env) -> None:
         super().__init__(env)
@@ -67,8 +68,9 @@ class LunarLanderMetricsWrapper(gym.Wrapper):
             x_pos, y_pos = float(obs[0]), float(obs[1])
             is_safe_stop = bool(terminated and step_reward >= 80.0)
             within_helipad = abs(x_pos) <= self.HELIPAD_X_LIMIT
+            both_legs_grounded = bool(obs[6] and obs[7])
 
-            info["is_success"] = bool(is_safe_stop and within_helipad)
+            info["is_success"] = is_safe_stop and within_helipad and both_legs_grounded
             info["landed_outside"] = bool(is_safe_stop and not within_helipad)
             info["is_crash"] = bool(terminated and step_reward <= -80.0)
             info["is_timeout"] = bool(truncated and not terminated)

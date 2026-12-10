@@ -1,0 +1,41 @@
+experiment_name: lunar_wind_pilot_v1
+seed: 42
+total_timesteps: 262144
+eval_freq: 65536
+n_eval_episodes: 5
+
+env:
+  id: LunarLander-v3
+  n_envs: 4
+  reward_type: expert
+  norm_obs: true
+  norm_reward: false
+  kwargs:
+    enable_wind: true
+    turbulence_power: 1.5
+
+ppo:
+  policy: MlpPolicy
+  device: cpu
+  learning_rate: 0.0003
+  n_steps: 1024
+  batch_size: 64
+  n_epochs: 4
+  gamma: 0.999
+  gae_lambda: 0.98
+  ent_coef: 0.01
+  verbose: 0
+
+pilot:
+  wind_powers: [5.0, 15.0]
+  seed: 30000
+  n_episodes: 20
+
+# Reserve the pools used by configs/lunar_lander.yaml for subsequent experiments.
+text2reward:
+  val_seed: 50000
+  val_episodes: 30
+
+eval:
+  seed: 99999
+  n_episodes: 50
