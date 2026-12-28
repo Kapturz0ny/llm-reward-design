@@ -1,0 +1,44 @@
+experiment_name: lunar_eureka
+seed: 42
+total_timesteps: 600_000
+eval_freq: 65_536
+n_eval_episodes: 5
+
+env:
+  id: LunarLander-v3
+  n_envs: 4
+  reward_type: eureka
+  reward_file: null
+  norm_obs: true
+  norm_reward: false
+  kwargs:
+    enable_wind: true
+    wind_power: 15.0
+    turbulence_power: 1.5
+
+eureka:
+  n_rounds: 2
+  n_candidates: 2
+  max_fix_attempts: 3
+  human_in_the_loop: false
+  val_seed: 50000
+  val_episodes: 30
+
+ppo:
+  policy: MlpPolicy
+  device: cpu
+  learning_rate: 0.0003
+  n_steps: 1024
+  batch_size: 64
+  n_epochs: 4
+  gamma: 0.999
+  gae_lambda: 0.98
+  ent_coef: 0.01
+  verbose: 0
+
+eval:
+  checkpoint: final
+  n_episodes: 50
+  seed: 99999
+  record_video: false
+  video_episodes: 3

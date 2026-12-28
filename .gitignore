@@ -4,3 +4,7 @@ docs/papers/
 models/
 results/
 .env
+
+.env.*
+!.env.example
+!/.env.openai.example

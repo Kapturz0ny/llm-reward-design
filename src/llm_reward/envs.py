@@ -8,7 +8,7 @@ import pygame
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv, VecNormalize
 
-from llm_reward.rewards import RewardWrapper, load_reward_fn, validate_reward_fn
+from llm_reward.rewards import GENERATED_REWARD_TYPES, RewardWrapper, load_reward_fn, validate_reward_fn
 from llm_reward.seeds import TRAINING_EVAL_OFFSET
 
 
@@ -105,7 +105,7 @@ def make_env(
 
         reward_fn = (
             load_reward_fn(reward_file)
-            if reward_type == "text2reward" and reward_file is not None
+            if reward_type in GENERATED_REWARD_TYPES and reward_file is not None
             else None
         )
         env = RewardWrapper(env, reward_type=reward_type, reward_fn=reward_fn)
@@ -142,11 +142,11 @@ def build_vec_env(
     reward_file_str = env_config.get("reward_file")
     reward_file = Path(reward_file_str) if reward_file_str else None
 
-    if reward_type == "text2reward" and not is_eval:
+    if reward_type in GENERATED_REWARD_TYPES and not is_eval:
         if reward_file is None:
-            raise ValueError("env.reward_file is required when env.reward_type='text2reward'.")
+            raise ValueError(f"env.reward_file is required when env.reward_type='{reward_type}'.")
         reward_fn = load_reward_fn(reward_file)
-        is_valid, error_msg = validate_reward_fn(reward_fn, env_id, env_kwargs)
+        is_valid, error_msg = validate_reward_fn(reward_fn, env_id, env_kwargs, seed=seed)
         if not is_valid:
             raise RuntimeError(f"Reward validation failed for {reward_file}:\n{error_msg}")
 

@@ -1,33 +1,56 @@
-import importlib.util
+import json
 import math
 import traceback
+from hashlib import sha256
 from pathlib import Path
+from types import ModuleType
 from typing import Any, Callable, Dict, Optional, cast
-import sys
 
 import gymnasium as gym
 import numpy as np
 
 RewardFnType = Callable[[np.ndarray, Any, np.ndarray, bool, bool], Dict[str, float]]
-VALID_REWARD_TYPES = ("expert", "sparse", "text2reward")
+GENERATED_REWARD_TYPES = ("text2reward", "eureka")
+VALID_REWARD_TYPES = ("expert", "sparse", *GENERATED_REWARD_TYPES)
 
 
-def load_reward_fn(file_path: Path, fn_name: str = "compute_reward") -> RewardFnType:
-    """Dynamically loads a Python reward function from a file path."""
-    if not file_path.exists():
-        raise FileNotFoundError(f"Reward file not found: {file_path}")
+def verified_code(
+    path: Path, method: str, prompt_hash: str | None = None,
+    *, legacy_prompt: dict[str, Any] | None = None,
+) -> str:
+    """Cached scores apply only to the exact reward accepted for that prompt."""
+    log = json.loads((path.parent / "generation_log.json").read_bytes())
+    code = path.read_bytes()
+    expected = log.get("code_sha256")
+    prompt_matches = prompt_hash is None or log.get("prompt_sha256") == prompt_hash
+    if method == "text2reward" and "code_sha256" not in log and "prompt_sha256" not in log:
+        # Earlier Text2Reward runs saved the successful attempt without a digest.
+        accepted = log["history"][-1]
+        if (
+            accepted["is_valid"] and "code_sha256" not in accepted
+            and accepted["code_file"] == f"attempt_{len(log['history'])}_reward.py"
+            and log["total_attempts"] == len(log["history"])
+        ):
+            if legacy_prompt is not None:
+                prompt_matches = legacy_prompt.items() <= log.items()
+            expected = sha256((path.parent / accepted["code_file"]).read_bytes()).hexdigest()
+    if (
+        log["method"] != method or not log.get("is_valid", True)
+        or expected != sha256(code).hexdigest()
+        or not prompt_matches
+    ):
+        raise ValueError(f"Cached reward or prompt differs from its generation log: {path}")
+    return code.decode("utf-8")
 
-    spec = importlib.util.spec_from_file_location("generated_reward_module", file_path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Could not load module specification from: {file_path}")
 
-    module = importlib.util.module_from_spec(spec)
-    prev_dont_write = sys.dont_write_bytecode
-    sys.dont_write_bytecode = True
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.dont_write_bytecode = prev_dont_write
+def load_reward_fn(
+    file_path: Path, fn_name: str = "compute_reward", *, reviewed_source: bytes | None = None,
+) -> RewardFnType:
+    """Execute trusted Python source without consulting a potentially stale bytecode cache."""
+    source = file_path.read_bytes() if reviewed_source is None else reviewed_source
+    module = ModuleType("generated_reward_module")
+    module.__file__ = str(file_path)
+    exec(compile(source, str(file_path), "exec"), module.__dict__)
 
     fn = getattr(module, fn_name, None)
     if not callable(fn):
@@ -58,12 +81,15 @@ def validate_reward_fn(
     reward_fn: RewardFnType,
     env_id: str,
     env_kwargs: Dict[str, Any],
+    *,
+    seed: int,
     n_test_steps: int = 20,
 ) -> tuple[bool, Optional[str]]:
     """Pre-training sanity check for generated reward functions (including terminal states)."""
     env = gym.make(env_id, **env_kwargs)
     try:
-        prev_obs, _ = env.reset(seed=123)
+        env.action_space.seed(seed)
+        prev_obs, _ = env.reset(seed=seed)
         prev_obs = np.asarray(prev_obs, dtype=np.float32)
 
         for step_idx in range(n_test_steps):
@@ -94,7 +120,7 @@ def validate_reward_fn(
 
 
 class RewardWrapper(gym.Wrapper):
-    """Unified wrapper supporting diffrent reward types."""
+    """Replace the training signal while preserving the original task metrics."""
 
     def __init__(
         self,
@@ -107,8 +133,8 @@ class RewardWrapper(gym.Wrapper):
             raise ValueError(
                 f"Unknown reward_type '{reward_type}'. Must be one of {VALID_REWARD_TYPES}."
             )
-        if reward_type == "text2reward" and reward_fn is None:
-            raise ValueError("reward_fn is required when reward_type='text2reward'.")
+        if reward_type in GENERATED_REWARD_TYPES and reward_fn is None:
+            raise ValueError(f"reward_fn is required when reward_type='{reward_type}'.")
 
         self.reward_type = reward_type
         self.reward_fn = reward_fn
@@ -142,7 +168,7 @@ class RewardWrapper(gym.Wrapper):
                 active_reward = 0.0
             components = {"sparse_goal": active_reward}
 
-        else:  # "text2reward"
+        else:
             assert self.reward_fn is not None
             raw = self.reward_fn(
                 self._prev_obs, action, obs_arr, bool(terminated), bool(truncated)

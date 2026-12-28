@@ -1,18 +1,16 @@
 from types import ModuleType
-from typing import Dict
-
-from llm_reward.prompts import t2r_lunar_lander
-
-TEXT2REWARD_PROMPTS: Dict[str, ModuleType] = {
-    "LunarLander-v3": t2r_lunar_lander,
-}
 
 
-def get_text2reward_prompt_module(env_id: str) -> ModuleType:
-    """Returns the Text2Reward prompt module dedicated to the given environment."""
-    if env_id not in TEXT2REWARD_PROMPTS:
-        available = ", ".join(TEXT2REWARD_PROMPTS.keys())
-        raise ValueError(
-            f"No Text2Reward prompt module found for '{env_id}'. Available: {available}"
-        )
-    return TEXT2REWARD_PROMPTS[env_id]
+def get_reward_prompt_module(method: str, env_id: str) -> ModuleType:
+    """Select the environment context for reward generation and repair."""
+    if env_id != "LunarLander-v3":
+        raise ValueError(f"No reward prompt for '{env_id}'. Supported environment: LunarLander-v3.")
+    if method == "text2reward":
+        from llm_reward.prompts import t2r_lunar_lander
+
+        return t2r_lunar_lander
+    if method == "eureka":
+        from llm_reward.prompts import eureka_lunar_lander
+
+        return eureka_lunar_lander
+    raise ValueError(f"Unknown generation method '{method}'. Expected 'text2reward' or 'eureka'.")
