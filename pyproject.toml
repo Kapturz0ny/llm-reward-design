@@ -21,3 +21,8 @@ dependencies = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/llm_reward"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
