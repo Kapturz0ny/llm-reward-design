@@ -9,6 +9,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv, VecNormalize
 
 from llm_reward.rewards import RewardWrapper, load_reward_fn, validate_reward_fn
+from llm_reward.seeds import TRAINING_EVAL_OFFSET
 
 
 def _draw_wind_hud(frame: np.ndarray, unwrapped_env: Any) -> np.ndarray:
@@ -149,7 +150,7 @@ def build_vec_env(
         if not is_valid:
             raise RuntimeError(f"Reward validation failed for {reward_file}:\n{error_msg}")
 
-    base_seed = seed + 10_000 if is_eval else seed
+    base_seed = seed + TRAINING_EVAL_OFFSET if is_eval else seed
     env_fns = [
         make_env(
             env_id=env_id,

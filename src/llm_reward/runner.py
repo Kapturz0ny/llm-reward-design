@@ -2,7 +2,6 @@ import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import gymnasium as gym
 import numpy as np
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback, EvalCallback
@@ -25,16 +24,6 @@ class SaveVecNormalizeCallback(BaseCallback):
         if vec_env is not None:
             vec_env.save(str(self.save_path))
         return True
-
-
-def sample_random_action(
-    action_space: gym.Space[Any],
-    rng: np.random.Generator,
-) -> np.ndarray:
-    """Type-safe random action sampler for both Discrete and Box spaces."""
-    if isinstance(action_space, gym.spaces.Discrete):
-        return np.array([rng.integers(0, int(action_space.n))])
-    return np.array([action_space.sample()])
 
 
 def train_ppo_agent(
@@ -161,7 +150,10 @@ def evaluate_policy_episodes(
 
                 comp_sum = info.get("reward_components_sum", {})
                 for k, v in comp_sum.items():
-                    component_totals.setdefault(k, []).append(float(v))
+                    # A component such as a timeout penalty can be absent in other episodes.
+                    if k not in component_totals:
+                        component_totals[k] = [0.0] * n_episodes
+                    component_totals[k][ep] = float(v)
 
     # Compute rich per-component stats (mean, std, min, max, magnitude share %)
     total_abs_mean = sum(abs(float(np.mean(vals))) for vals in component_totals.values())
@@ -223,12 +215,13 @@ def evaluate_saved_model(
         is_eval=True,
         vec_norm_path=vec_norm_path,
     )
-    model = PPO.load(str(model_path), env=eval_env, device="cpu")
-    metrics = evaluate_policy_episodes(
-        eval_env, n_episodes=n_episodes, seed=seed, model=model, include_episodes=include_episodes,
-    )
-    eval_env.close()
-    return metrics
+    try:
+        model = PPO.load(str(model_path), env=eval_env, device="cpu")
+        return evaluate_policy_episodes(
+            eval_env, n_episodes=n_episodes, seed=seed, model=model, include_episodes=include_episodes,
+        )
+    finally:
+        eval_env.close()
 
 
 def record_agent_video(
@@ -260,39 +253,26 @@ def record_agent_video(
         name_prefix=prefix,
     )
 
-    action_rng = np.random.default_rng(seed)
-    recorder.seed(seed)
-    obs = recorder.reset()
-    episodes_done = 0
-
-    for _ in range(max_video_length):
-        if model is not None:
-            assert isinstance(obs, (np.ndarray, dict))
-            action, _ = model.predict(obs, deterministic=True)
-        else:
-            action = sample_random_action(recorder.action_space, action_rng)
-
-        obs, _, dones, _ = recorder.step(action)
-        if dones[0]:
-            episodes_done += 1
-            if episodes_done >= n_episodes:
-                break
-
-    recorder.close()
-    mp4_files = sorted(video_dir.glob(f"{prefix}*.mp4"))
-    return mp4_files[-1] if mp4_files else None
+    # Replay the same seeds and actions as the corresponding evaluation, including after resets.
+    try:
+        evaluate_policy_episodes(recorder, n_episodes=n_episodes, seed=seed, model=model)
+    finally:
+        recorder.close()
+    video_path = Path(recorder.video_path)
+    return video_path if video_path.is_file() else None
 
 
 def format_validation_report(metrics: Dict[str, Any]) -> str:
     """Formats validation metrics and reward component statistics into an Eureka-style report."""
     lines = [
         "### Validation Performance Summary (Deterministic Rollouts):",
-        f"- Task Success Rate (safe landing inside pad flags): {metrics['success_rate']:.1f}%",
+        f"- Task Success Rate (safe stop inside flags on both legs): {metrics['success_rate']:.1f}%",
         f"- Landed Safely Outside Pad Flags:                   {metrics['landed_outside_rate']:.1f}%",
         f"- Crash / Out-of-Bounds Rate:                        {metrics['crash_rate']:.1f}%",
-        f"- Timeout (Hovering / 1000-step limit) Rate:         {metrics['timeout_rate']:.1f}%",
+        f"- Timeout (1000-step limit) Rate:                    {metrics['timeout_rate']:.1f}%",
         f"- Mean Final Distance to Pad Center (0, 0):          {metrics['mean_final_distance']:.3f}",
         f"- Mean Episode Length (steps):                       {metrics['mean_length']:.1f}",
+        f"- Mean Original Environment Return (tie-breaker):    {metrics['mean_reward']:.2f} +/- {metrics['std_reward']:.2f}",
         f"- Mean Total Generated Reward per Episode:           {metrics['mean_active_reward']:.2f} +/- {metrics['std_active_reward']:.2f}",
         "",
         "### Per-Episode Reward Component Statistics (Sum over Episode):",

@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
+from llm_reward.seeds import experiment_seed_pools
 from scripts import run_lunar_pilot as pilot
 
 
@@ -29,7 +30,7 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 def test_refuses_overlapping_seed_pools(config: dict[str, Any], seed: int) -> None:
     config["pilot"]["seed"] = seed
     with pytest.raises(ValueError, match="Overlapping seed pools"):
-        pilot.pilot_seed_pools(config)
+        experiment_seed_pools(config)
 
 
 @pytest.mark.parametrize("winds", [[15, 15.0], [], [-1], [float("nan")], ["15"]])

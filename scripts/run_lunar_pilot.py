@@ -3,7 +3,6 @@ import json
 import math
 import platform
 from importlib.metadata import version
-from itertools import combinations
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -17,39 +16,7 @@ from llm_reward.runner import (
     prepare_experiment_dirs,
     train_ppo_agent,
 )
-
-
-def integer(value: Any, name: str, minimum: int) -> int:
-    if type(value) is not int or value < minimum:
-        raise ValueError(f"{name} must be an integer >= {minimum}.")
-    return value
-
-
-def pilot_seed_pools(config: dict[str, Any]) -> dict[str, range]:
-    train_seed = integer(config["seed"], "seed", 0)
-    n_envs = integer(config["env"].get("n_envs", 1), "env.n_envs", 1)
-    pilot = config["pilot"]
-    pilot_seed = integer(pilot["seed"], "pilot.seed", 0)
-    n_episodes = integer(pilot["n_episodes"], "pilot.n_episodes", 1)
-    # EvalCallback advances one RNG stream after build_vec_env seeds its first reset.
-    pools = {
-        "training_envs": range(train_seed, train_seed + n_envs),
-        "training_eval_rng": range(train_seed + 10_000, train_seed + 10_001),
-        "pilot": range(pilot_seed, pilot_seed + n_episodes),
-    }
-    test = config.get("eval", {})
-    test_seed = integer(test.get("seed", 99999), "eval.seed", 0)
-    test_count = integer(test.get("n_episodes", 50), "eval.n_episodes", 1)
-    pools["reserved_test"] = range(test_seed, test_seed + test_count)
-    if "text2reward" in config:
-        t2r = config["text2reward"]
-        val_seed = integer(t2r.get("val_seed", 50000), "text2reward.val_seed", 0)
-        val_count = integer(t2r.get("val_episodes", 30), "text2reward.val_episodes", 1)
-        pools["reserved_validation"] = range(val_seed, val_seed + val_count)
-    for (name, left), (other, right) in combinations(pools.items(), 2):
-        if max(left.start, right.start) < min(left.stop, right.stop):
-            raise ValueError(f"Overlapping seed pools: {name} and {other}.")
-    return pools
+from llm_reward.seeds import experiment_seed_pools, integer
 
 
 def run_pilot(config: dict[str, Any]) -> Path:
@@ -71,7 +38,7 @@ def run_pilot(config: dict[str, Any]) -> Path:
         raise ValueError("pilot.wind_powers contains duplicate conditions.")
     for field in ("total_timesteps", "eval_freq", "n_eval_episodes"):
         integer(config[field], field, 1)
-    pools = pilot_seed_pools(config)
+    pools = experiment_seed_pools(config)
     episodes = pools["pilot"]
     n_steps = integer(config["ppo"].get("n_steps", 2048), "ppo.n_steps", 1)
     rollout = n_steps * len(pools["training_envs"])
