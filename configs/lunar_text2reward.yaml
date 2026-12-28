@@ -1,0 +1,45 @@
+experiment_name: "lunar_lander_t2r_zero_n3_k3_human"
+seed: 42
+total_timesteps: 600_000
+eval_freq: 65_536
+n_eval_episodes: 5
+
+env:
+  id: "LunarLander-v3"
+  n_envs: 4
+  reward_type: "text2reward"  # "expert" | "sparse" | "text2reward" | "eureka"
+  reward_file: null           # Defaults to results/<experiment_name>/text2reward/active_reward.py
+  norm_obs: true
+  norm_reward: false
+  kwargs:
+    enable_wind: true
+    wind_power: 15.0
+    turbulence_power: 1.5
+
+text2reward:
+  few_shot: false             # false = zero-shot, true = few-shot example
+  max_fix_attempts: 3         # Automatic error repair retries
+  n_rounds: 3                 # One round initial + (n-1) refinement rounds
+  n_candidates: 3             # K candidates generated & trained per round
+  human_in_the_loop: true     # Pause after each round to watch winner's video & add feedback
+  val_episodes: 30            # Validation episodes per candidate (to pick round winner)
+  val_seed: 50000             # Dedicated validation pool (strictly separate from test pool)
+
+ppo:
+  policy: "MlpPolicy"
+  device: "cpu"
+  learning_rate: 0.0003
+  n_steps: 1024
+  batch_size: 64
+  n_epochs: 4
+  gamma: 0.999
+  gae_lambda: 0.98
+  ent_coef: 0.01
+  verbose: 1
+
+eval:
+  checkpoint: "final" # Compare the same number of PPO updates across rewards.
+  n_episodes: 50
+  seed: 99999         # Separate test seed pool
+  record_video: true
+  video_episodes: 3   # How many episodes to record to MP4

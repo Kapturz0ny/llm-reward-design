@@ -1,14 +1,15 @@
 import argparse
-import copy
 import json
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Dict
 
 import yaml
-from stable_baselines3 import PPO
 
 from llm_reward.envs import build_vec_env
-from llm_reward.runner import evaluate_policy_episodes, record_agent_video
+from llm_reward.rewards import GENERATED_REWARD_TYPES, verified_code
+from llm_reward.runner import evaluate_policy_episodes, evaluate_saved_model, record_agent_video
+from llm_reward.seeds import experiment_seed_pools, video_episode_count
 
 
 def load_config(config_path: Path) -> Dict[str, Any]:
@@ -71,96 +72,84 @@ def main() -> None:
         action="store_true",
         help="Evaluate a uniform random agent baseline into results/<config_stem>_random/.",
     )
+    parser.add_argument(
+        "--validation",
+        action="store_true",
+        help="Use the configured validation episodes and save outputs under validation/.",
+    )
     args = parser.parse_args()
 
     config = load_config(args.config)
+    pools = experiment_seed_pools(config, evaluation_only=True)
+    episodes = pools["reserved_validation" if args.validation else "reserved_test"]
     eval_cfg = config.get("eval", {})
 
     checkpoint = str(eval_cfg.get("checkpoint", "best"))
-    n_episodes = int(eval_cfg.get("n_episodes", 50))
-    eval_seed = int(eval_cfg.get("seed", 99999))
+    n_episodes = len(episodes)
+    eval_seed = episodes.start
     record_video = bool(eval_cfg.get("record_video", True))
-    video_episodes = int(eval_cfg.get("video_episodes", 3))
+    video_episodes = video_episode_count(eval_cfg, episodes) if record_video else 0
+
+    run_name = f"{args.config.stem}_random" if args.random else config["experiment_name"]
+    results_dir = Path("results") / run_name
+    output_dir = results_dir / "validation" if args.validation else results_dir
+    env_cfg = config["env"].copy()
+    split = "validation" if args.validation else "test"
+    print(f"Evaluating on {split} episodes (n={n_episodes}, seed={eval_seed})...")
 
     if args.random:
-        run_name = f"{args.config.stem}_random"
-        results_dir = Path("results") / run_name
-        results_dir.mkdir(parents=True, exist_ok=True)
-
-        env_cfg = copy.deepcopy(config["env"])
+        label = "Random Agent"
+        video_prefix = "random_baseline"
+        model_path = vec_norm_path = None
         env_cfg["reward_type"] = "expert"
         env_cfg["reward_file"] = None
-
-        with (results_dir / "config.yaml").open("w", encoding="utf-8") as f:
-            yaml.safe_dump({**config, "experiment_name": run_name, "env": env_cfg}, f)
-
         eval_env = build_vec_env(env_cfg, seed=eval_seed, is_eval=True)
-        print(f"Evaluating Random Baseline ({n_episodes} episodes, seed={eval_seed})...")
-        metrics = evaluate_policy_episodes(eval_env, n_episodes, seed=eval_seed, model=None)
-        eval_env.close()
-
-        print_metrics_table("Random Agent", metrics)
-
-        report_path = results_dir / "evaluation.json"
-        with report_path.open("w", encoding="utf-8") as f:
-            json.dump(metrics, f, indent=4)
-        print(f"Saved evaluation metrics to: {report_path}")
-
-        if record_video:
-            video_dir = results_dir / "videos"
-            print(f"Recording random baseline video ({video_episodes} episodes) to {video_dir}...")
-            record_agent_video(
-                env_cfg,
-                vec_norm_path=None,
-                video_dir=video_dir,
-                prefix="random_baseline",
-                n_episodes=video_episodes,
-                seed=eval_seed,
-                model_path=None,
+        try:
+            metrics = evaluate_policy_episodes(
+                eval_env, n_episodes, seed=eval_seed, include_episodes=True,
             )
-            print(f"Video saved in: {video_dir}")
-        return
+        finally:
+            eval_env.close()
+    else:
+        label = f"PPO ({checkpoint})"
+        video_prefix = f"ppo_{checkpoint}"
+        model_path, vec_norm_path = resolve_artifacts(run_name, checkpoint)
+        print(f"Loading model from: {model_path}")
+        print(f"Loading VecNormalize stats from: {vec_norm_path}")
+        method = env_cfg.get("reward_type")
+        if method in GENERATED_REWARD_TYPES and not env_cfg.get("reward_file"):
+            active = results_dir / method / "active_reward.py"
+            verified_code(active, method)
+            env_cfg["reward_file"] = str(active)
+        policy = {
+            "experiment_name": run_name,
+            "config_sha256": sha256(args.config.read_bytes()).hexdigest(),
+            "model_sha256": sha256(model_path.read_bytes()).hexdigest(),
+            "vec_normalize_sha256": sha256(vec_norm_path.read_bytes()).hexdigest(),
+        }
+        metrics = evaluate_saved_model(
+            env_cfg, model_path, vec_norm_path, n_episodes, seed=eval_seed, include_episodes=True,
+        )
+        metrics["policy"] = policy
 
-    # Standard trained PPO evaluation
-    exp_name = config["experiment_name"]
-    results_dir = Path("results") / exp_name
-    results_dir.mkdir(parents=True, exist_ok=True)
-
-    model_path, vec_norm_path = resolve_artifacts(exp_name, checkpoint)
-    print(f"Loading model from: {model_path}")
-    print(f"Loading VecNormalize stats from: {vec_norm_path}")
-
-    env_cfg = copy.deepcopy(config["env"])
-    if env_cfg.get("reward_type") == "text2reward" and not env_cfg.get("reward_file"):
-        env_cfg["reward_file"] = str(results_dir / "text2reward" / "active_reward.py")
-
-    eval_env = build_vec_env(
-        env_cfg,
-        seed=eval_seed,
-        is_eval=True,
-        vec_norm_path=vec_norm_path,
-    )
-    model = PPO.load(str(model_path), env=eval_env, device="cpu")
-
-    print(f"Evaluating Trained PPO Agent ({n_episodes} episodes, seed={eval_seed})...")
-    metrics = evaluate_policy_episodes(eval_env, n_episodes, seed=eval_seed, model=model)
-    eval_env.close()
-
-    print_metrics_table(f"PPO ({checkpoint})", metrics)
-
-    report_path = results_dir / "evaluation.json"
-    with report_path.open("w", encoding="utf-8") as f:
-        json.dump(metrics, f, indent=4)
+    report = json.dumps({"split": split, **metrics}, indent=4, allow_nan=False)
+    print_metrics_table(label, metrics)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if args.random:
+        with (output_dir / "config.yaml").open("w", encoding="utf-8") as f:
+            yaml.safe_dump({**config, "experiment_name": run_name, "env": env_cfg}, f)
+    report_path = output_dir / "evaluation.json"
+    report_path.write_text(report + "\n", encoding="utf-8")
     print(f"Saved evaluation metrics to: {report_path}")
 
     if record_video:
-        video_dir = results_dir / "videos"
-        print(f"Recording PPO video ({video_episodes} episodes) to {video_dir}...")
+        video_dir = output_dir / "videos"
+        print(f"Recording {label} video ({video_episodes} episodes) to {video_dir}...")
         record_agent_video(
             env_cfg,
             vec_norm_path=vec_norm_path,
             video_dir=video_dir,
-            prefix=f"ppo_{checkpoint}",
+            prefix=video_prefix,
             n_episodes=video_episodes,
             seed=eval_seed,
             model_path=model_path,

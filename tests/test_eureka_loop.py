@@ -9,7 +9,8 @@ import yaml
 
 from llm_reward.envs import build_vec_env
 from llm_reward.runner import evaluate_policy_episodes
-from scripts import run_t2r_loop as loop, train
+from llm_reward.seeds import experiment_seed_pools
+from scripts import evaluate, run_t2r_loop as loop, train
 
 
 ROOT = Path("results/run")
@@ -276,3 +277,18 @@ def test_single_file_changes_active_reward_only(config: dict[str, Any], settings
     assert scores[0]["episodes"] == scores[1]["episodes"]
     assert scores[0]["mean_active_reward"] != scores[1]["mean_active_reward"]
     assert scores[1]["reward_components_stats"]["step"]["mean"] == scores[1]["mean_length"]
+
+
+def test_eureka_validation_pool_guarded_and_selected_by_evaluate(config: dict[str, Any]) -> None:
+    config["eval"]["seed"] = 556
+    with pytest.raises(ValueError, match="Overlapping seed pools"):
+        run_loop(config)
+    assert not ROOT.exists()
+    config["eval"]["seed"] = 557
+    Path("run.yaml").write_text(yaml.safe_dump(config))
+    with patch("sys.argv", ["evaluate.py", "--config", "run.yaml", "--validation", "--random"]):
+        evaluate.main()
+    report = json.loads(Path("results/run_random/validation/evaluation.json").read_text())
+    assert [ep["seed"] for ep in report["episodes"]] == [555, 556]
+    saved = yaml.safe_load(Path("results/run_random/validation/config.yaml").read_text())
+    assert experiment_seed_pools(saved)["reserved_validation"] == range(555, 557)
